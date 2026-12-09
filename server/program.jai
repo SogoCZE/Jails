@@ -1051,9 +1051,9 @@ resolve_depth: int;
 
 MAX_TYPE_CHAIN_LENGTH :: 64;
 
-enter_resolve :: () -> bool #expand {
+enter_resolve :: (cs := #scope_caller) -> bool #expand {
     resolve_depth += 1;
-    `defer resolve_depth -= 1;
+    defer,scope(cs) resolve_depth -= 1;
 
     if resolve_depth > MAX_RESOLVE_DEPTH {
         log_error("Type resolution depth limit reached (cyclic declarations?), giving up.");
