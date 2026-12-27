@@ -1,116 +1,82 @@
-#import "String";
+MAX_MESSAGE_BODY_SIZE :: 512 * 1024 * 1024;
+MAX_HEADER_LINE_SIZE  :: 8 * 1024;
 
-MAX_MESSAGE_BODY_SIZE :: 256 * 1024 * 1024;
-MAX_HEADER_LINE_SIZE :: 8 * 1024;
-
-read_from_stdin :: (buffer: *u8, bytes_to_read: u64) -> u64 {
-    readed: u64;
-    read_this_time: s64;
-
-    #if OS == .WINDOWS {
-        win32 :: #import "Windows";
-        handle := win32.GetStdHandle(win32.STD_INPUT_HANDLE);
-    } else {
-        posix :: #import "POSIX";
-    }
-
-    while bytes_to_read > readed  {
-        #if OS != .WINDOWS { // Linux, MacOS
-            read_this_time = posix.read(posix.STDIN_FILENO, buffer+readed, bytes_to_read-readed);
-            if read_this_time < 0 {
-                err := posix.errno();
-                if err == posix.EINTR {
-                    continue;
-                }
-
-                if err == posix.EAGAIN {
-                    // stdin is non-blocking and has no data yet. Do not busy-spin at 100% CPU.
-                    sleep_milliseconds(1);
-                    continue;
-                }
-
-                log_error("Reading the stdin failed with errno: %", err);
-                return readed;
-            } else if read_this_time == 0 {
-                return readed; // EOF
-            } else {
-                readed += xx read_this_time;
-            }
-        } else { // Windows
-            read_this_time = 0;
-            ok := win32.ReadFile(handle, buffer+readed, xx (bytes_to_read-readed), xx *read_this_time);
-
-            if !ok || read_this_time == 0 return readed;
-
-            readed += xx read_this_time;
-        }
-    }
-
-    return readed;
+Stdin_Reader :: struct {
+    buffer: [64 * 1024]u8;
+    start: int;
+    end: int;
+    eof: bool;
 }
 
-read_line_from_stdin :: (buffer: []u8) -> count: u64, ok: bool {
-    total_read: u64;
+stdin_reader: Stdin_Reader;
 
+stdout_lock: Mutex;
+
+Incoming_Message :: struct {
+    body: string; // Heap the receiver frees it
+    received: Apollo_Time;
+    closed: bool;
+}
+
+Incoming_Queue :: struct {
+    thread: Thread;
+    lock: Mutex;
+    available: Semaphore;
+    messages: [..]Incoming_Message;
+}
+
+incoming: Incoming_Queue;
+
+rpc_init :: () {
+    init(*stdout_lock);
+    init(*incoming.lock);
+    init(*incoming.available);
+}
+
+start_reader_thread :: () {
+    thread_init(*incoming.thread, reader_thread_proc);
+    thread_start(*incoming.thread);
+}
+
+rpc_take_messages :: (messages: *[..]Incoming_Message, wait: bool) {
     while true {
-        if total_read >= xx buffer.count {
-            scratch: u8;
-            while read_from_stdin(*scratch, 1) == 1 {
-                if scratch == #char "\n" break;
-            }
-            log_error("Header line exceeded % bytes, discarding it.", buffer.count);
-            return total_read, false;
+        lock(*incoming.lock);
+        count := incoming.messages.count;
+
+        for incoming.messages {
+            array_add(messages, it);
         }
 
-        if read_from_stdin(buffer.data + total_read, 1) != 1 {
-            return total_read, false;
+        incoming.messages.count = 0;
+        unlock(*incoming.lock);
+
+        if count > 0 || !wait {
+            return;
         }
 
-        total_read += 1;
-        if buffer[total_read - 1] == #char "\n" {
-            return total_read, true;
-        }
+        wait_for(*incoming.available);
     }
-
-    return total_read, true;
 }
 
-parse_header_line :: (line: string) -> name: string, value: string, ok: bool {
-    colon := find_index_from_left(line, #char ":");
-    if colon < 0 return "", "", false;
-
-    name  := trim(slice(line, 0, colon));
-    value := trim(slice(line, colon + 1, line.count - colon - 1));
-
-    return name, value, true;
+rpc_post_notification :: (method: string) {
+    message: Incoming_Message;
+    message.body = sprint("{\"jsonrpc\":\"2.0\",\"method\":\"%\"}", method);
+    message.received = current_time_monotonic();
+    add_incoming_message(message);
 }
 
-// Returns (body, success, closed). `closed` is true when stdin hit EOF, i.e. the client went away.
-read_message_from_stdin :: () -> string, bool, bool {
-    buffer: [MAX_HEADER_LINE_SIZE]u8;
-
-    body_size: s64 = -1;
+// Returns (body, ok, closed). Body is allocated with context.allocator.
+rpc_read_message :: () -> string, bool, bool {
+    content_length := -1;
     header_count := 0;
 
     while true {
-        line_bytes, line_ok := read_line_from_stdin(buffer);
-
-        if line_bytes == 0 && !line_ok {
-            if header_count == 0 {
-                log_error("The input channel was closed!");
-                return "", false, true;
-            }
-
-            log_error("Unexpected end of input while reading headers.");
+        line, ok := read_line();
+        if !ok {
             return "", false, true;
         }
 
-        if !line_ok {
-            return "", false, false;
-        }
-
-        line := trim_right(to_string(buffer.data, xx line_bytes), "\r\n");
-
+        line = trim_right(line, "\r\n");
         if line.count == 0 {
             if header_count == 0 {
                 continue;
@@ -121,50 +87,228 @@ read_message_from_stdin :: () -> string, bool, bool {
 
         header_count += 1;
 
-        name, value, ok := parse_header_line(line);
-        if !ok {
-            log_error("Malformed header line:\n%\n", line);
-            return "", false, false;
+        colon := find_index_from_left(line, #char ":");
+        if colon < 0 {
+            continue;
         }
 
-        if name == "Content-Length" {
-            remainder := value;
-            parsed, parsed_ok := parse_int(*remainder, s64);
-            if !parsed_ok || remainder.count > 0 || parsed < 0 {
-                log_error("Invalid Content-Length value: '%'", value);
-                return "", false, false;
-            }
+        name  := trim(slice(line, 0, colon));
+        value := trim(slice(line, colon + 1, line.count - colon - 1));
 
-            body_size = parsed;
+        if equal_nocase(name, "Content-Length") {
+            parsed, parsed_ok := string_to_int(value);
+            if parsed_ok && parsed >= 0 {
+                content_length = parsed;
+            }
         }
     }
 
-    if body_size < 0 {
-        log_error("Message headers did not contain a Content-Length.");
+    if content_length < 0 {
+        log_error("Message without Content-Length header.");
         return "", false, false;
     }
 
-    if body_size > MAX_MESSAGE_BODY_SIZE {
-        log_error("Message body of % bytes exceeds the maximum of % bytes, dropping the connection.", body_size, MAX_MESSAGE_BODY_SIZE);
+    if content_length > MAX_MESSAGE_BODY_SIZE {
+        log_error("Message body of % bytes is too large.", content_length);
         return "", false, true;
     }
 
-    body_buffer: []u8 = ---;
-    body_buffer.data = talloc(body_size);
-    body_buffer.count = body_size;
-
-    if body_size == 0 {
-        return "", true, false;
-    }
-
-    body_read := read_from_stdin(body_buffer.data, xx body_buffer.count);
-
-    if body_read != xx body_size {
-        log_error("Expected % bytes, got %! Input closed.", body_size, body_read);
+    body := alloc_string(content_length);
+    if !read_exact(body.data, content_length) {
+        free(body);
         return "", false, true;
     }
-
-    body := to_string(body_buffer.data, body_buffer.count);
 
     return body, true, false;
+}
+
+rpc_write :: (body: string) {
+    lock(*stdout_lock);
+    defer unlock(*stdout_lock);
+
+    header := tprint("Content-Length: %\r\n\r\n", body.count);
+    write_all(header);
+    write_all(body);
+}
+
+#scope_file
+
+reader_thread_proc :: (thread: *Thread) -> s64 {
+    context.logger = lsp_logger;
+
+    while true {
+        body, ok, closed := rpc_read_message();
+
+        if ok || closed {
+            message: Incoming_Message;
+            message.body = body;
+            message.received = current_time_monotonic();
+            message.closed = closed;
+            add_incoming_message(message);
+        }
+
+        reset_temporary_storage();
+
+        if closed {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+add_incoming_message :: (message: Incoming_Message) {
+    lock(*incoming.lock);
+    array_add(*incoming.messages, message);
+    unlock(*incoming.lock);
+    signal(*incoming.available);
+}
+
+fill_buffer :: () -> bool {
+    using stdin_reader;
+
+    if eof {
+        return false;
+    }
+
+    start = 0;
+    end = 0;
+
+    while true {
+        #if OS == .WINDOWS {
+            read_count: u32;
+            handle := GetStdHandle(STD_INPUT_HANDLE);
+            ok := ReadFile(handle, buffer.data + end, cast(u32) (buffer.count - end), *read_count, null);
+            if !ok || read_count == 0 {
+                eof = true;
+                return false;
+            }
+
+            end += read_count;
+            return true;
+        } else {
+            count := read(STDIN_FILENO, buffer.data + end, cast(u64) (buffer.count - end));
+            if count < 0 {
+                error_code := errno();
+                if error_code == EINTR {
+                    continue;
+                }
+
+                if error_code == EAGAIN {
+                    sleep_milliseconds(1);
+                    continue;
+                }
+
+                eof = true;
+                return false;
+            }
+
+            if count == 0 {
+                eof = true;
+                return false;
+            }
+
+            end += count;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+read_line :: () -> string, bool {
+    using stdin_reader;
+
+    builder: String_Builder;
+    builder.allocator = temp;
+    total := 0;
+
+    while true {
+        if start == end {
+            if !fill_buffer() {
+                return "", false;
+            }
+        }
+
+        for i: start..end-1 {
+            if buffer[i] == #char "\n" {
+                chunk := to_string(buffer.data + start, i - start + 1);
+                append(*builder, chunk);
+                start = i + 1;
+                return builder_to_string(*builder,, temp), true;
+            }
+        }
+
+        chunk := to_string(buffer.data + start, end - start);
+        total += chunk.count;
+
+        if total > MAX_HEADER_LINE_SIZE {
+            log_error("Header line too long.");
+        } else {
+            append(*builder, chunk);
+        }
+
+        start = end;
+    }
+
+    return "", false;
+}
+
+read_exact :: (destination: *u8, count: int) -> bool {
+    using stdin_reader;
+
+    written := 0;
+
+    while written < count {
+        if start == end {
+            if !fill_buffer() {
+                return false;
+            }
+        }
+
+        available := end - start;
+        to_copy := min(available, count - written);
+        memcpy(destination + written, buffer.data + start, to_copy);
+        start += to_copy;
+        written += to_copy;
+    }
+
+    return true;
+}
+
+write_all :: (text: string) {
+    #if OS == .WINDOWS {
+        handle := GetStdHandle(STD_OUTPUT_HANDLE);
+        written_total := 0;
+
+        while written_total < text.count {
+            written: u32;
+            ok := WriteFile(handle, text.data + written_total, cast(u32) (text.count - written_total), *written, null);
+            if !ok {
+                break;
+            }
+
+            written_total += written;
+        }
+    } else {
+        written_total := 0;
+
+        while written_total < text.count {
+            written := write(STDOUT_FILENO, text.data + written_total, cast(u64) (text.count - written_total));
+            if written < 0 {
+                if errno() == EINTR {
+                    continue;
+                }
+
+                if errno() == EAGAIN {
+                    sleep_milliseconds(1);
+                    continue;
+                }
+
+                break;
+            }
+
+            written_total += written;
+        }
+    }
 }

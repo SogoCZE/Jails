@@ -1,248 +1,337 @@
-// @TODO: We are currently do not use any caching for workspace or document (file) symbols which seems ok for now.
-// But we should test it on large project to see if any caching is needed -> in theory we are only traversing AST
-// And making symbols - which should be fast??? We are not resolving any identifiers (types etc).
-// Potencial bottleneck can be a lot of small allocations - we can solve this with Pool allocator though.
+Symbol :: struct {
+    name: string;
+    detail: string;
+    kind: LSP_Symbol_Kind;
+    range: Range;
+    selection: Range;
+    children: [..]Symbol;
+    deprecated: bool;
+}
 
-// @TODO: We only include project files, is this ok?
-// TypeScript Language Server does this (filtering node_modules etc)
-// Go Server does include "compiler" packages
-// We should make more reseach on this topic and ask people around what they think
-// and how they use this feature...
-handle_workspace_symbol :: (request: LSP_Request_Message_Workspace_Symbol) {
-    push_allocator(temp);
-    search_query := to_lower_copy(request.params.query);
+symbol_for_declaration :: (file: *Source_File, decl: *Declaration) -> Symbol {
+    symbol: Symbol;
+    symbol.children.allocator = temp;
+    symbol.name = decl.name;
 
-    // @TODO: Do we want to return here if we got no search query?
-    if !search_query {
-        lsp_respond(request.id, null);
-        return;
+    kind := decl_kind(decl);
+    symbol.kind = symbol_kind(kind);
+    symbol.selection = decl_name_range(decl);
+    symbol.range = decl_full_range(decl);
+
+    if kind == .PROCEDURE || kind == .MACRO {
+        proc := procedure_of_declaration(decl);
+        if proc {
+            symbol.detail = procedure_signature_text(proc);
+            symbol.deprecated = is_deprecated(decl);
+
+            if proc.body && is_ancestor(decl, proc) {
+                add_nested_symbols(file, proc.body.members, *symbol.children);
+            }
+        }
+    } else if kind == .STRUCT || kind == .UNION || kind == .ENUM {
+        symbol.detail = decl_kind_name(kind);
+
+        scope := type_body_scope(decl.expression);
+        if scope {
+            for member: scope.decls {
+                child := symbol_for_declaration(file, member);
+                if kind == .ENUM {
+                    child.kind = symbol_kind(.ENUM_MEMBER);
+                }
+
+                array_add(*symbol.children, child);
+            }
+        }
+    } else if decl.type_inst {
+        symbol.detail = written_type_text(decl);
+    } else if decl.expression && decl.const {
+        text := collapse_whitespace(node_text(file, decl.expression));
+        if text.count <= 60 {
+            symbol.detail = text;
+        }
     }
 
-    flattern_document_symbol_to_workspace_symbols :: (search_query: string, document_symbol: LSP_Document_Symbol, file_path: string, to: *[..]LSP_Workspace_Symbol, name_prefix := "") {
-        workspace_symbol: LSP_Workspace_Symbol;
-        workspace_symbol.name = join(name_prefix, document_symbol.name);
-        workspace_symbol.kind = document_symbol.kind;
-        workspace_symbol.location = .{path_to_lsp_path(file_path), document_symbol.range};
+    return symbol;
+}
 
-        for child_symbol: document_symbol.children {
-            flattern_document_symbol_to_workspace_symbols(search_query, child_symbol, file_path, to, join(workspace_symbol.name, "."));
-        }
-
-        // Naive search that should be enough?
-        if contains(to_lower_copy(workspace_symbol.name), search_query) {
-            array_add(to, workspace_symbol);
-        }
-    }
-
-    workspace_symbols: [..]LSP_Workspace_Symbol;
-    for file: server.files {
-        // Skip non workspace files
-        if !begins_with(file.path, server.project_root) {
+add_nested_symbols :: (file: *Source_File, members: []*Node, out: *[..]Symbol) {
+    for member: members {
+        if !member {
             continue;
         }
 
-        if !server.user_options.use_symbols_from_local_modules {
-            // Skip files from local modules (we only want workspace project files)
-            for local_module_folder: server.local_modules {
-                full_local_module_folder_path := tprint("%/%", server.project_root, local_module_folder);
-
-                if begins_with(file.path, full_local_module_folder_path) {
-                    continue file;
-                }
+        if member.kind == .DECLARATION {
+            decl := cast(*Declaration) member;
+            if !decl.const {
+                continue;
             }
-        }
 
-        symbols: [..]LSP_Document_Symbol;
-        load_symbols_from_file(file, *symbols);
+            kind := decl_kind(decl);
+            if kind == .CONSTANT {
+                continue;
+            }
 
-        for document_symbol: symbols {
-            flattern_document_symbol_to_workspace_symbols(search_query, document_symbol, file.path, *workspace_symbols);
+            array_add(out, symbol_for_declaration(file, decl));
+        } else if member.kind == .BLOCK {
+            add_nested_symbols(file, member.(*Block).members, out);
         }
     }
-
-    lsp_respond(request.id, workspace_symbols);
 }
 
-handle_document_symbol :: (request: LSP_Request_Message_Document_Symbol) {
-    push_allocator(temp);
+collect_file_symbols :: (file: *Source_File, out: *[..]Symbol) {
+    for file.top_decls {
+        array_add(out, symbol_for_declaration(file, it.decl));
+    }
 
-    file_path := normalize_path(request.params.textDocument.uri);
+    for file.top_operators {
+        array_add(out, operator_symbol(file, it.overload));
+    }
 
-    file := get_file(file_path);
+    for file.add_contexts {
+        array_add(out, symbol_for_declaration(file, it.decl));
+    }
+
+    quick_sort(out.*, (a: Symbol, b: Symbol) -> int {
+        if a.range.start == b.range.start {
+            return 0;
+        }
+
+        return ifx a.range.start < b.range.start then -1 else 1;
+    });
+}
+
+operator_symbol :: (file: *Source_File, overload: *Operator_Overload) -> Symbol {
+    symbol: Symbol;
+    symbol.children.allocator = temp;
+    symbol.name = operator_name(overload);
+    symbol.kind = .OPERATOR;
+    symbol.range = node_range(overload);
+    symbol.selection = operator_name_range(overload);
+
+    proc := operator_procedure(overload);
+    if proc {
+        symbol.detail = procedure_signature_text(proc);
+    }
+
+    return symbol;
+}
+
+to_document_symbol :: (file: *Source_File, symbol: *Symbol) -> LSP_Document_Symbol {
+    result: LSP_Document_Symbol;
+    result.name = ifx symbol.name.count > 0 then symbol.name else "_";
+    result.detail = symbol.detail;
+    result.kind = symbol.kind;
+    if symbol.deprecated {
+        result.tags.allocator = temp;
+        array_add(*result.tags, .DEPRECATED);
+    }
+
+    result.range = to_lsp_range(file, symbol.range);
+    result.selectionRange = to_lsp_range(file, symbol.selection);
+
+    result.children.allocator = temp;
+
+    for * symbol.children {
+        array_add(*result.children, to_document_symbol(file, it));
+    }
+
+    return result;
+}
+
+// For clients without hierarchical symbols
+add_symbol_information :: (symbols: *[..]LSP_Symbol_Information, file: *Source_File, symbol: *Symbol, container: string) {
+    information: LSP_Symbol_Information;
+    information.name = ifx symbol.name.count > 0 then symbol.name else "_";
+    information.kind = symbol.kind;
+    information.location = to_lsp_location(file, symbol.selection);
+    information.containerName = container;
+    array_add(symbols, information);
+
+    for * symbol.children {
+        add_symbol_information(symbols, file, it, symbol.name);
+    }
+}
+
+handle_document_symbol :: (request: *Request) {
+    file := request_file(request);
     if !file {
-        log_error("File does not exists or has not been parser yet! (%)", file_path);
-        lsp_respond(request.id, null);
         return;
     }
 
-    symbols: [..]LSP_Document_Symbol;
-    load_symbols_from_file(file, *symbols);
+    symbols: [..]Symbol;
+    symbols.allocator = temp;
+    collect_file_symbols(file, *symbols);
+
+    if context.server.client_hierarchical_symbols {
+        document_symbols: [..]LSP_Document_Symbol;
+        document_symbols.allocator = temp;
+
+        for * symbols {
+            array_add(*document_symbols, to_document_symbol(file, it));
+        }
+
+        lsp_respond(request.id, document_symbols);
+    } else {
+        symbol_informations: [..]LSP_Symbol_Information;
+        symbol_informations.allocator = temp;
+
+        for * symbols {
+            add_symbol_information(*symbol_informations, file, it, "");
+        }
+
+        lsp_respond(request.id, symbol_informations);
+    }
+}
+
+MAX_WORKSPACE_SYMBOLS :: 1000;
+
+Symbol_Match :: struct {
+    file: *Source_File;
+    decl: *Declaration;
+    name: string;
+    kind: LSP_Symbol_Kind;
+    rank: int;
+}
+
+handle_workspace_symbol :: (request: *Request) {
+    ensure_analysis();
+    ensure_workspace_parsed();
+
+    params, ok := request_params(request, LSP_Workspace_Symbol_Params);
+    if !ok {
+        lsp_respond_null(request.id);
+        return;
+    }
+
+    matches: [..]Symbol_Match;
+    matches.allocator = temp;
+
+    for file: parsed_files(with_builtin=false) {
+        if !in_symbol_scope(file) {
+            continue;
+        }
+
+        for * file.top_decls {
+            add_symbol_matches(*matches, file, it.decl, "", params.query);
+        }
+    }
+
+    quick_sort(matches, (a: Symbol_Match, b: Symbol_Match) -> int {
+        if a.rank != b.rank {
+            return a.rank - b.rank;
+        }
+
+        if a.file.in_workspace != b.file.in_workspace {
+            return ifx a.file.in_workspace then -1 else 1;
+        }
+
+        if a.name.count != b.name.count {
+            return a.name.count - b.name.count;
+        }
+
+        return compare(a.name, b.name);
+    });
+
+    if matches.count > MAX_WORKSPACE_SYMBOLS {
+        matches.count = MAX_WORKSPACE_SYMBOLS;
+    }
+
+    symbols: [..]LSP_Symbol_Information;
+    symbols.allocator = temp;
+    array_reserve(*symbols, matches.count);
+
+    for matches {
+        information: LSP_Symbol_Information;
+        information.name = it.name;
+        information.kind = it.kind;
+        information.location = to_lsp_location(it.file, decl_name_range(it.decl));
+
+        module := it.file.module;
+        if module && module.kind == .MODULE {
+            information.containerName = module.name;
+        }
+
+        array_add(*symbols, information);
+    }
 
     lsp_respond(request.id, symbols);
 }
 
-load_symbols_from_file :: (file: *Program_File, load_to: *[..]LSP_Document_Symbol) {
-    for node: file.global_block.members {
+in_symbol_scope :: (file: *Source_File) -> bool {
+    module := file.module;
 
-        // scope directives (#scope_export, #scope_module, #scope_file)
-        if node.kind == .DIRECTIVE_SCOPE {
-            scope_directive := cast(*Directive_Scope) node;
-            for member: scope_directive.members {
-                symbol, ok := lsp_document_symbol_from_node(member, .VARIABLE);
-                if !ok {
-                    continue;
-                }
+    if context.server.config.workspace_symbol_scope == .ALL && module && module.kind != .PROGRAM {
+        return true;
+    }
 
-                array_add(load_to, symbol);
-            }
+    return file.in_workspace;
+}
 
-            continue;
+add_symbol_matches :: (matches: *[..]Symbol_Match, file: *Source_File, decl: *Declaration, container: string, query: string) {
+    if decl.name.count == 0 {
+        return;
+    }
+
+    name := decl.name;
+    rank := symbol_match_rank(name, query);
+
+    if container.count > 0 {
+        name = tprint("%.%", container, name);
+
+        qualified_rank := symbol_match_rank(name, query);
+        if rank < 0 || (qualified_rank >= 0 && qualified_rank < rank) {
+            rank = qualified_rank;
         }
+    }
 
-        symbol, ok := lsp_document_symbol_from_node(node, .VARIABLE);
-        if !ok {
-            continue;
-        }
+    if rank >= 0 {
+        match := array_add(matches);
+        match.file = file;
+        match.decl = decl;
+        match.name = name;
+        match.kind = symbol_kind(decl_kind(decl, false));
+        match.rank = rank;
+    }
 
-        array_add(load_to, symbol);
+    if query.count == 0 {
+        return;
+    }
+
+    scope := type_body_scope(decl.expression);
+    if !scope {
+        return;
+    }
+
+    for member: scope.decls {
+        add_symbol_matches(matches, file, member, name, query);
     }
 }
 
-node_kind_to_symbol_kind :: (expression: *Node, default: LSP_Symbol_Kind) -> LSP_Symbol_Kind {
-    if !expression {
-        return default;
+// Lower is better, -1 for no match.
+symbol_match_rank :: (name: string, query: string) -> int {
+    if !fuzzy_match_anywhere(name, query) {
+        return -1;
     }
 
-    if expression.kind == {
-        case .STRUCT; return .STRUCT;
-        case .UNION; return .STRUCT;
-        case .ENUM; return .ENUM;
-        case .PROCEDURE; return .FUNCTION;
-        case .DIRECTIVE_IMPORT; return .MODULE;
-        case .DIRECTIVE_LIBRARY; return .PACKAGE;
-        case; return default;
+    if equal_nocase(name, query) {
+        return 0;
     }
+
+    if begins_with_nocase(name, query) {
+        return 1;
+    }
+
+    return ifx contains_nocase(name, query) then 2 else 3;
 }
 
-lsp_document_symbol_from_node :: (node: *Node, default_symbol_kind: LSP_Symbol_Kind) -> LSP_Document_Symbol, bool {
-    symbol: LSP_Document_Symbol;
+fuzzy_match_anywhere :: (candidate: string, pattern: string) -> bool {
+    j := 0;
 
-    children_to_symbols :: (node: *Node) -> []LSP_Document_Symbol {
-        children: [..]LSP_Document_Symbol;
-        if !node {
-            return children;
+    for i: 0..candidate.count-1 {
+        if j < pattern.count && to_lower(candidate[i]) == to_lower(pattern[j]) {
+            j += 1;
         }
-
-        block := get_block_of(node);
-        if block {
-            for member: block.members {
-                child_symbol, ok := lsp_document_symbol_from_node(member, .FIELD);
-                if !ok {
-                    continue;
-                }
-
-                // Override for enum members
-                if node.kind == .ENUM {
-                    child_symbol.kind = cast(s64) LSP_Symbol_Kind.ENUM_MEMBER;
-                }
-
-                array_add(*children, child_symbol);
-            }
-        }
-
-        return children;
     }
 
-    ok := false;
-    if node.kind == {
-        case .DECLARATION;
-            decl := cast(*Declaration) node;
-            symbol.name = decl.name;
-            symbol.kind = cast(s64) node_kind_to_symbol_kind(decl.expression, ifx decl.const then .CONSTANT else default_symbol_kind);
-
-            if decl.type_inst {
-                builder: String_Builder;
-                ast_print(*builder, decl.type_inst);
-                symbol.detail = builder_to_string(*builder);
-            }
-
-            if decl.expression && (decl.expression.kind == .PROCEDURE || decl.expression.kind == .LITERAL) {
-                builder: String_Builder;
-                ast_print(*builder, decl.expression);
-                symbol.detail = builder_to_string(*builder);
-            }
-
-            if decl.expression && decl.expression.kind == .ENUM {
-                _enum := cast(*Enum) decl.expression;
-                builder: String_Builder;
-                ast_print(*builder, _enum.type);
-                symbol.detail = builder_to_string(*builder);
-            }
-
-            symbol.children = children_to_symbols(decl.expression);
-            ok = true;
-
-        case .IDENTIFIER;
-            ident := cast(*Identifier) node;
-            symbol.name = ident.name;
-            symbol.kind = cast(s64) LSP_Symbol_Kind.VARIABLE;
-            ok = true;
-
-        case .DIRECTIVE_AS; #through;
-
-        case .USING; return .{}, false;
-        // case .USING;
-        //     if !node.parent || node.parent.kind == .DIRECTIVE_SCOPE {
-        //         return .{}, false; // @TODO: We do not support global using in symbols for now!
-        //     }
-
-        //     used_expression := get_used_expression(node);
-        //     if !used_expression || used_expression.kind != .DECLARATION && used_expression.kind != .IDENTIFIER {
-        //         return .{}, false;
-        //     }
-
-        //     symbol.detail = symbol.name;
-
-        //     if used_expression.kind == .DECLARATION {
-        //         used_decl := cast(*Declaration) used_expression;
-        //         symbol.name = used_decl.name;
-        //     }
-
-        //     used_type := get_node_type(used_expression);
-        //     if !used_type {
-        //         return .{}, false;
-        //     }
-
-        //     if used_type.parent && used_type.parent != used_expression {
-        //         symbol, ok = lsp_document_symbol_from_node(used_type.parent, .FIELD);
-        //     } else {
-        //         symbol, ok = lsp_document_symbol_from_node(used_type, .FIELD);
-        //     }
-
-        case .ENUM; #through;
-        case .UNION; #through;
-        case .STRUCT;
-            _union := cast(*Union) node;
-
-            if node.kind == {
-                case .UNION;
-                    symbol.name = "union";
-                    symbol.kind = cast(s64) LSP_Symbol_Kind.STRUCT;
-                case .STRUCT;
-                    symbol.name = "struct";
-                    symbol.kind = cast(s64) LSP_Symbol_Kind.STRUCT;
-                case .ENUM;
-                    symbol.name = "enum";
-                    symbol.kind = cast(s64) LSP_Symbol_Kind.ENUM;
-            }
-
-            symbol.children = children_to_symbols(node);
-            ok = true;
-    }
-
-    lsp_location := node_location_to_lsp_location(node.location);
-    symbol.range = lsp_location.range;
-    symbol.selectionRange = lsp_location.range;
-
-    return symbol, ok;
+    return j == pattern.count;
 }

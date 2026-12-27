@@ -1,0 +1,189 @@
+{
+    "name": "jails",
+    "displayName": "Jai Language",
+    "description": "Language support for the Jai programming language",
+    "icon": "images/icon.png",
+    "version": "0.3.4",
+    "publisher": "ApparentlyStudio",
+    "author": "Patrik Smělý (SogoCZE)",
+    "main": "./out/extension.js",
+    "activationEvents": [
+        "onLanguage:jai",
+        "workspaceContains:**/*.jai"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/SogoCZE/Jails"
+    },
+    "scripts": {
+        "compile": "tsc -b",
+        "watch": "tsc --watch",
+        "pack": "vsce package",
+        "pack:linux": "cp ../../bin/jails ./out/jails-linux-x64 && vsce package",
+        "pack:mac": "cp ../../bin/jails ./out/jails-darwin-arm64 && vsce package",
+        "pack:windows": "copy ..\\..\\bin\\jails.exe .\\out\\jails-win32-x64.exe && vsce package",
+        "all:windows": "npm run compile && npm run pack:windows"
+    },
+    "license": "MIT",
+    "engines": {
+        "vscode": "^1.84.2"
+    },
+    "categories": [
+        "Programming Languages"
+    ],
+    "dependencies": {
+        "vscode-languageclient": "9.0.1"
+    },
+    "devDependencies": {
+        "@types/node": "20.10.2",
+        "@types/vscode": "1.84.2",
+        "typescript": "5.3.2"
+    },
+    "keywords": [
+        "Jai"
+    ],
+    "contributes": {
+        "commands": [
+            {
+                "command": "jails.restart",
+                "title": "Restart",
+                "category": "Jails"
+            },
+            {
+                "command": "jails.start",
+                "title": "Start",
+                "category": "Jails"
+            },
+            {
+                "command": "jails.stop",
+                "title": "Stop",
+                "category": "Jails"
+            },
+            {
+                "command": "jails.runDiagnostics",
+                "title": "Run Compiler Diagnostics",
+                "category": "Jails"
+            },
+            {
+                "command": "jails.reloadWorkspace",
+                "title": "Reload Workspace Files",
+                "category": "Jails"
+            }
+        ],
+        "languages": [
+            {
+                "id": "jai",
+                "aliases": [
+                    "Jai",
+                    "jai"
+                ],
+                "extensions": [
+                    ".jai"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "configuration": {
+            "title": "Jails",
+            "properties": {
+                "jails.serverPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Path to the Jails executable. When empty, the executable bundled with the extension is used, then `jails` from PATH."
+                },
+                "jails.jaiPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Root of the Jai installation (the directory containing `bin` and `modules`). Detected from PATH when empty."
+                },
+                "jails.logFile": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional file the server writes its log to."
+                },
+                "jails.compilerDiagnostics": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Compile the project (build root) on save and report compiler errors."
+                },
+                "jails.autoInsertParentheses": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Insert parentheses when completing procedures."
+                },
+                "jails.autoInsertAssignment": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Insert ` = ` when completing struct literal fields and named arguments."
+                },
+                "jails.targetOS": {
+                    "type": "string",
+                    "default": "",
+                    "enum": [
+                        "",
+                        "WINDOWS",
+                        "LINUX",
+                        "MACOS",
+                        "ANDROID",
+                        "IOS",
+                        "WASM"
+                    ],
+                    "description": "Operating system used to evaluate `#if OS == ...` (defaults to the host)."
+                }
+            }
+        },
+        "debuggers": [
+            {
+                "type": "cppvsdbg",
+                "label": "Debug Jai (MSVC)",
+                "languages": [
+                    "jai"
+                ],
+                "configurationAttributes": {
+                    "launch": {
+                        "required": [
+                            "program"
+                        ],
+                        "properties": {
+                            "program": {
+                                "type": "string",
+                                "description": "Path to the Jai executable",
+                                "default": "${workspaceFolder}/program.exe"
+                            },
+                            "cwd": {
+                                "type": "string",
+                                "default": "${workspaceFolder}"
+                            },
+                            "stopAtEntry": {
+                                "type": "boolean",
+                                "default": false
+                            }
+                        }
+                    }
+                },
+                "initialConfigurations": [
+                    {
+                        "name": "Debug Jai Executable",
+                        "type": "cppvsdbg",
+                        "request": "launch",
+                        "program": "${workspaceFolder}/program.exe",
+                        "cwd": "${workspaceFolder}",
+                        "stopAtEntry": true
+                    }
+                ]
+            }
+        ],
+        "breakpoints": [
+            {
+                "language": "jai"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "jai",
+                "scopeName": "source.jai",
+                "path": "./syntaxes/jai.tmLanguage.json"
+            }
+        ]
+    }
+}

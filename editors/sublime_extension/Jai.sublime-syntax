@@ -1,0 +1,1047 @@
+%YAML 1.2
+---
+
+name: Jai
+scope: source.jai
+version: 2
+
+file_extensions:
+  - jai
+
+variables:
+  ident: '[[:alpha:]_](?:[[:alnum:]_]|\\[ \t]*[[:alnum:]_])*'
+  ident_break: '(?![[:alnum:]_]|\\[ \t]*[[:alnum:]_])'
+
+  builtin_types: '\b(?:int|s8|s16|s32|s64|u8|u16|u32|u64|float|float32|float64|bool|string|void|Any|Type|Code|Scope){{ident_break}}'
+  special_variables: '\b(?:it|it_index|context|temp){{ident_break}}'
+  constant: '\b[A-Z][A-Z0-9_]+{{ident_break}}'
+
+  # Words that never name a type, a label or a parameter.
+  reserved: |-
+    (?x: if | ifx | then | else | case | for | while | break | continue | remove | return | defer | using
+       | struct | union | enum | enum_flags | cast | xx | inline | no_inline | operator | push_context
+       | true | false | null ){{ident_break}}
+
+  overloadable_operators: |-
+    (?x: \*\[\] | \[\]=? | <<= | >>= | &&= | \|\|= | <<< | >>> | << | >> | && | \|\| | == | != | <= | >=
+       | \+= | -= | \*= | /= | %= | &= | \|= | \^= | [-+*/%<>!&|^~] )
+
+  exponent: '(?:[eE][+-]?[0-9_]+)'
+
+  # `(` of a procedure: `()`, parameters on the next lines, a named first parameter or `(...) ->`.
+  procedure_start: |-
+    (?x: \( (?=
+        [ \t]* \)
+      | [ \t]* (?: //.* )? $
+      | [ \t]* (?: (?: using\b\S* | \#as | \#discard ) [ \t]+ )* \$?\$? `? {{ident}} [ \t]* : (?!:)
+      | [ \t]* \.\.
+      | [^()\n]* \) [ \t]* (?: -> | => | \{ | \#[a-z] )
+    ) )
+
+  type_start: '(?:(?!{{reserved}})(?:\$\$?)?{{ident}}|\*|\[|#(?:type|Context)\b)'
+
+  here_string_begin: '(#string)((?:,[^ \t\r\n]+)?)[ \t]+'
+  here_string_end: '^[ \t]*(\3)(?![A-Za-z0-9_])'
+  # The delimiter names the language: `GLSL`, `VERTEX_GLSL`, `GLSL_END`.
+  here_string_prefix: '(?:[A-Za-z0-9_]*_)?'
+  here_string_suffix: '(?:_[A-Za-z0-9_]*)?(?![A-Za-z0-9_])'
+
+contexts:
+  prototype:
+    - include: comments
+    - include: notes
+
+  main:
+    - include: here-strings
+    - include: char-literals
+    - include: strings
+    - include: asm
+    - include: directives
+    - include: numbers
+    - include: declarations
+    - include: keywords
+    - include: lambdas
+    - include: calls
+    - include: members
+    - include: identifiers
+    - include: types
+    - include: brace-literals
+    - include: operators
+    - include: groups
+    - include: punctuation
+
+  else-pop:
+    - match: (?=\S)
+      pop: 1
+
+  immediately-pop:
+    - match: ''
+      pop: 1
+
+  ###[ COMMENTS AND NOTES ]#####################################################
+
+  comments:
+    - match: //
+      scope: punctuation.definition.comment.jai
+      push: line-comment
+    - match: /\*
+      scope: punctuation.definition.comment.begin.jai
+      push: block-comment
+
+  line-comment:
+    - meta_include_prototype: false
+    - meta_scope: comment.line.double-slash.jai
+    - match: $\n?
+      pop: 1
+
+  # Block comments nest.
+  block-comment:
+    - meta_include_prototype: false
+    - meta_scope: comment.block.jai
+    - match: \*/
+      scope: punctuation.definition.comment.end.jai
+      pop: 1
+    - match: /\*
+      scope: punctuation.definition.comment.begin.jai
+      push: block-comment
+
+  notes:
+    - match: (@)(?:[A-Za-z_0-9][A-Za-z_0-9\-]*(?:\([^)\n]*\))?|"[^"\n]*")
+      scope: variable.annotation.jai
+      captures:
+        1: punctuation.definition.annotation.jai
+
+  ###[ STRINGS ]################################################################
+
+  strings:
+    - match: '"'
+      scope: punctuation.definition.string.begin.jai
+      push: string-body
+
+  string-body:
+    - meta_include_prototype: false
+    - meta_scope: meta.string.jai string.quoted.double.jai
+    - match: '"'
+      scope: punctuation.definition.string.end.jai
+      pop: 1
+    - match: \n
+      pop: 1
+    - include: string-escapes
+
+  string-escapes:
+    - match: \\(?:x[0-9a-fA-F]{2}|d[0-9]{1,3}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)
+      scope: constant.character.escape.jai
+
+  char-literals:
+    - match: (#char)[ \t]*(")
+      captures:
+        1: keyword.other.directive.jai
+        2: constant.character.jai punctuation.definition.string.begin.jai
+      push: char-literal-body
+
+  char-literal-body:
+    - meta_include_prototype: false
+    - meta_content_scope: constant.character.jai
+    - match: '"'
+      scope: constant.character.jai punctuation.definition.string.end.jai
+      pop: 1
+    - match: \n
+      pop: 1
+    - include: string-escapes
+
+  # `#string DELIMITER`, the string ends at a line that starts with the delimiter.
+  here-strings:
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:glsl|vert|frag){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.glsl
+      embed_scope: meta.embedded.jai source.glsl.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:hlsl){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.hlsl
+      embed_scope: meta.embedded.jai source.hlsl.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:wgsl){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.wgsl
+      embed_scope: meta.embedded.jai source.wgsl.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:cpp){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.c++
+      embed_scope: meta.embedded.jai source.c++.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:c){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.c
+      embed_scope: meta.embedded.jai source.c.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:jai){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.jai
+      embed_scope: meta.embedded.jai source.jai.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:json){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.json
+      embed_scope: meta.embedded.jai source.json.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:js|javascript){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.js
+      embed_scope: meta.embedded.jai source.js.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:html){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:text.html.basic
+      embed_scope: meta.embedded.jai text.html.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:css){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.css
+      embed_scope: meta.embedded.jai source.css.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:xml){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:text.xml
+      embed_scope: meta.embedded.jai text.xml.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:sql){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.sql
+      embed_scope: meta.embedded.jai source.sql.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:lua){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.lua
+      embed_scope: meta.embedded.jai source.lua.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:py|python){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.python
+      embed_scope: meta.embedded.jai source.python.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:sh|bash|shell){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.shell.bash
+      embed_scope: meta.embedded.jai source.shell.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:bat|batch){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.dosbatch
+      embed_scope: meta.embedded.jai source.dosbatch.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:md|markdown){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:text.html.markdown
+      embed_scope: meta.embedded.jai text.html.markdown.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:yaml|yml){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.yaml
+      embed_scope: meta.embedded.jai source.yaml.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}({{here_string_prefix}}(?i:toml){{here_string_suffix}})'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      embed: scope:source.toml
+      embed_scope: meta.embedded.jai source.toml.embedded.jai
+      escape: '{{here_string_end}}'
+      escape_captures:
+        1: keyword.control.heredoc-token.jai
+    - match: '{{here_string_begin}}([A-Za-z0-9_]+)'
+      captures:
+        1: keyword.other.directive.jai
+        2: storage.modifier.jai
+        3: keyword.control.heredoc-token.jai
+      push: here-string-body
+
+  here-string-body:
+    - meta_include_prototype: false
+    - meta_content_scope: string.unquoted.heredoc.jai
+    - match: '{{here_string_end}}'
+      captures:
+        1: keyword.control.heredoc-token.jai
+      pop: 1
+
+  ###[ ASM ]####################################################################
+
+  asm:
+    - match: '#asm\b'
+      scope: keyword.other.directive.jai
+      push: [asm-header, directive-modifiers]
+
+  asm-header:
+    - match: \{
+      scope: punctuation.section.block.begin.jai
+      set: asm-body
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: '{{ident}}'
+      scope: constant.other.jai
+    - include: else-pop
+
+  # The body is opaque, only the braces are balanced.
+  asm-body:
+    - meta_include_prototype: false
+    - meta_content_scope: meta.asm.jai
+    - match: \}
+      scope: punctuation.section.block.end.jai
+      pop: 1
+    - include: asm-content
+
+  asm-nested-braces:
+    - meta_include_prototype: false
+    - match: \}
+      pop: 1
+    - include: asm-content
+
+  asm-content:
+    - include: comments
+    - include: strings
+    - match: \{
+      push: asm-nested-braces
+
+  ###[ DIRECTIVES ]#############################################################
+
+  directives:
+    - match: '#(?:if|ifx)\b'
+      scope: keyword.control.conditional.jai
+    - match: '#(?:import|load)\b'
+      scope: keyword.control.import.jai
+      push: directive-modifiers
+    - match: '#type\b'
+      scope: keyword.other.directive.jai
+      push: [type, directive-modifiers]
+    - match: '#Context\b'
+      scope: storage.type.jai
+    - match: '#module_parameters\b'
+      scope: keyword.other.directive.jai
+      push: module-parameters
+    - match: '#(?:run|code|assert|library|insert|insert_internal)\b'
+      scope: keyword.other.directive.jai
+      push: directive-modifiers
+    - match: '#[A-Za-z_][A-Za-z0-9_]*'
+      scope: keyword.other.directive.jai
+
+  # `#module_parameters (MODULE_PARAMETER := 1) (PROGRAM_PARAMETER := 2)`
+  module-parameters:
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      push: parameters
+    - include: else-pop
+
+  # `#run,stallable`, `#import,file`, `#type,distinct`
+  directive-modifiers:
+    - meta_include_prototype: false
+    - match: (,)({{ident}})
+      captures:
+        1: punctuation.separator.comma.jai
+        2: storage.modifier.jai
+    - include: immediately-pop
+
+  # `cast,no_check`, `using,except`, `push_context,defer_pop`, `defer,scope(s)`, `return,invoker`
+  keyword-modifiers:
+    - meta_include_prototype: false
+    - match: (,)[ \t]*({{ident}})
+      captures:
+        1: punctuation.separator.comma.jai
+        2: storage.modifier.jai
+    - include: immediately-pop
+
+  ###[ NUMBERS ]################################################################
+
+  numbers:
+    - match: \b(0[xX])([0-9a-fA-F_]+)
+      scope: meta.number.integer.hexadecimal.jai
+      captures:
+        1: constant.numeric.base.jai
+        2: constant.numeric.value.jai
+    - match: \b(0[hH])([0-9a-fA-F_]+)
+      scope: meta.number.float.hexadecimal.jai
+      captures:
+        1: constant.numeric.base.jai
+        2: constant.numeric.value.jai
+    - match: \b(0[bB])([01_]+)
+      scope: meta.number.integer.binary.jai
+      captures:
+        1: constant.numeric.base.jai
+        2: constant.numeric.value.jai
+    - match: \b[0-9][0-9_]*\.[0-9][0-9_]*{{exponent}}?
+      scope: meta.number.float.decimal.jai constant.numeric.value.jai
+    - match: \b[0-9][0-9_]*{{exponent}}
+      scope: meta.number.float.decimal.jai constant.numeric.value.jai
+    - match: \b[0-9][0-9_]*\.(?![.[:alpha:]_])
+      scope: meta.number.float.decimal.jai constant.numeric.value.jai
+    - match: (?<![[:alnum:]_.)\]])\.[0-9][0-9_]*{{exponent}}?
+      scope: meta.number.float.decimal.jai constant.numeric.value.jai
+    - match: \b[0-9][0-9_]*
+      scope: meta.number.integer.decimal.jai constant.numeric.value.jai
+
+  ###[ DECLARATIONS ]###########################################################
+
+  declarations:
+    - match: \b(operator)[ \t]*({{overloadable_operators}})(?=[ \t]*::)
+      captures:
+        1: keyword.other.operator.jai
+        2: entity.name.function.jai
+    - match: ({{ident}})[ \t]*(::)(?=[ \t]*(?:(?:inline|no_inline)[ \t]+)?{{procedure_start}})
+      captures:
+        1: entity.name.function.jai
+        2: punctuation.separator.declaration.jai
+      push: procedure-header
+    - match: ({{ident}})[ \t]*(::)(?=[ \t]*struct{{ident_break}})
+      captures:
+        1: entity.name.struct.jai
+        2: punctuation.separator.declaration.jai
+    - match: ({{ident}})[ \t]*(::)(?=[ \t]*union{{ident_break}})
+      captures:
+        1: entity.name.union.jai
+        2: punctuation.separator.declaration.jai
+    - match: ({{ident}})[ \t]*(::)(?=[ \t]*(?:enum|enum_flags){{ident_break}})
+      captures:
+        1: entity.name.enum.jai
+        2: punctuation.separator.declaration.jai
+    - match: ({{ident}})[ \t]*(::)(?=[ \t]*#type\b)
+      captures:
+        1: entity.name.type.jai
+        2: punctuation.separator.declaration.jai
+    - match: \b([A-Z][A-Z0-9_]+)[ \t]*(::)
+      captures:
+        1: entity.name.constant.jai
+        2: punctuation.separator.declaration.jai
+
+  procedure-header:
+    - match: \b(?:inline|no_inline){{ident_break}}
+      scope: storage.modifier.jai
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      set: parameters
+    - include: else-pop
+
+  # `(name: Type, name := value, Type, ..Type)`
+  parameters:
+    - match: \)
+      scope: punctuation.section.group.end.jai
+      pop: 1
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: (\$\$?)?(`?{{ident}})(?=[ \t]*:(?!:))
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: variable.parameter.jai
+    - match: ':='
+      scope: punctuation.separator.declaration.jai
+      push: parameter-default
+    - match: '='
+      scope: keyword.operator.assignment.jai
+      push: parameter-default
+    - match: \.\.
+      scope: keyword.operator.variadic.jai
+    - match: (?={{type_start}})
+      push: type
+    - include: main
+
+  parameter-default:
+    - match: (?=[,)])
+      pop: 1
+    - include: main
+
+  ###[ KEYWORDS ]###############################################################
+
+  keywords:
+    - match: \bfor{{ident_break}}
+      scope: keyword.control.loop.for.jai
+      push: for-header
+    - match: \bwhile{{ident_break}}
+      scope: keyword.control.loop.while.jai
+    - match: \b(?:if|ifx){{ident_break}}
+      scope: keyword.control.conditional.if.jai
+    - match: \bthen{{ident_break}}
+      scope: keyword.control.conditional.then.jai
+    - match: \belse{{ident_break}}
+      scope: keyword.control.conditional.else.jai
+    - match: \bcase{{ident_break}}
+      scope: keyword.control.conditional.case.jai
+    - match: \b(break|continue){{ident_break}}(?:[ \t]+(?!{{reserved}})({{ident}}))?
+      captures:
+        1: keyword.control.flow.jai
+        2: variable.label.jai
+    - match: \bremove{{ident_break}}
+      scope: keyword.control.flow.jai
+    - match: '`?\breturn{{ident_break}}'
+      scope: keyword.control.flow.return.jai
+      push: [return-values, keyword-modifiers]
+    - match: '`?\bdefer{{ident_break}}'
+      scope: keyword.control.flow.defer.jai
+      push: keyword-modifiers
+    - match: '`?\bpush_context{{ident_break}}'
+      scope: keyword.control.context.jai
+      push: keyword-modifiers
+    - match: \busing{{ident_break}}
+      scope: keyword.other.using.jai
+      push: keyword-modifiers
+    - match: \bstruct{{ident_break}}
+      scope: keyword.declaration.struct.jai
+    - match: \bunion{{ident_break}}
+      scope: keyword.declaration.union.jai
+    - match: \b(?:enum|enum_flags){{ident_break}}
+      scope: keyword.declaration.enum.jai
+      push: [enum-header, type]
+    - match: \bcast{{ident_break}}
+      scope: keyword.operator.word.jai
+      push: cast-header
+    - match: \bxx{{ident_break}}
+      scope: keyword.operator.word.jai
+      push: keyword-modifiers
+    - match: \b(?:inline|no_inline){{ident_break}}
+      scope: storage.modifier.jai
+    - match: \boperator{{ident_break}}
+      scope: keyword.other.operator.jai
+    - match: \btrue{{ident_break}}
+      scope: constant.language.boolean.true.jai
+    - match: \bfalse{{ident_break}}
+      scope: constant.language.boolean.false.jai
+    - match: \bnull{{ident_break}}
+      scope: constant.language.null.jai
+
+  # `return value, ok = true;`
+  return-values:
+    - match: (?=[;})\]]|#code\b)
+      pop: 1
+    - match: '{{ident}}(?=[ \t]*=(?![=>]))'
+      scope: variable.parameter.jai
+    - match: (?<=return)[ \t]*(\{)
+      captures:
+        1: punctuation.section.braces.begin.jai
+      push: struct-literal
+    - include: main
+
+  # `for < * :expansion value, index: iterable`, `for <=reversed *=by_pointer value: iterable`
+  for-header:
+    - match: (?:<=|\*=)
+      scope: keyword.operator.jai
+      push: for-modifier-value
+    - match: '[<*]'
+      scope: keyword.operator.jai
+    - match: (:)[ \t]*({{ident}})
+      captures:
+        1: punctuation.separator.jai
+        2: variable.function.jai
+    - match: (?=`?{{ident}}[ \t]*(?:,[ \t]*`?{{ident}}[ \t]*)?:(?![:=]))
+      set: for-names
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      push: parens
+    - match: '#[A-Za-z_][A-Za-z0-9_]*'
+      scope: keyword.other.directive.jai
+    - include: else-pop
+
+  for-modifier-value:
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      set: parens
+    - match: \bcast{{ident_break}}
+      scope: keyword.operator.word.jai
+      set: cast-header
+    - match: '{{constant}}'
+      scope: constant.other.jai
+      pop: 1
+    - match: '`?{{ident}}'
+      pop: 1
+    - include: else-pop
+
+  for-names:
+    - match: (`){{ident}}
+      scope: variable.other.jai
+      captures:
+        1: punctuation.definition.variable.jai
+    - match: '{{special_variables}}'
+      scope: variable.language.jai
+    - match: '{{ident}}'
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: ':'
+      scope: punctuation.separator.jai
+      pop: 1
+
+  enum-header:
+    - match: '#(?:specified|complete)\b'
+      scope: keyword.other.directive.jai
+    - match: \{
+      scope: punctuation.section.block.begin.jai
+      set: enum-body
+    - include: else-pop
+
+  enum-body:
+    - meta_scope: meta.block.jai meta.enum.jai
+    - match: \}
+      scope: punctuation.section.block.end.jai
+      pop: 1
+    - match: '{{ident}}'
+      scope: entity.name.constant.jai
+    - match: '::'
+      scope: punctuation.separator.declaration.jai
+      push: enum-value
+    # `#if CONDITION { MEMBER; }`
+    - match: (?=#)
+      push: enum-directive
+    - match: \{
+      scope: punctuation.section.block.begin.jai
+      push: enum-body
+    - include: main
+
+  enum-value:
+    - match: (?=[;}])
+      pop: 1
+    - include: main
+
+  enum-directive:
+    - match: (?=[;{}])
+      pop: 1
+    - include: main
+
+  # `cast(T) value`, `cast,no_check(T) value`, `cast(T, value)`
+  cast-header:
+    - match: (,)[ \t]*({{ident}})
+      captures:
+        1: punctuation.separator.comma.jai
+        2: storage.modifier.jai
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      set: [parens, type]
+    - include: else-pop
+
+  ###[ TYPES ]##################################################################
+
+  types:
+    - match: '->'
+      scope: keyword.operator.arrow.jai
+      push: return-list
+    - match: ':(?![:=])'
+      scope: punctuation.separator.type.jai
+      push: [declaration-value, type]
+    - match: (\$\$?)({{ident}})
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: support.type.jai
+
+  # One type, pops at anything that isn't a part of it and at the end of the line.
+  type:
+    - match: $
+      pop: 1
+    - match: \*
+      scope: keyword.operator.pointer.jai
+    - match: \.\.
+      scope: keyword.operator.variadic.jai
+    - match: \[
+      scope: punctuation.section.brackets.begin.jai
+      push: brackets
+    - match: (\$\$?)({{ident}})
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: support.type.jai
+      set: polymorph-constraint
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      set: parameters
+    - match: '#type\b'
+      scope: keyword.other.directive.jai
+      push: directive-modifiers
+    - match: '#Context\b'
+      scope: storage.type.jai
+      pop: 1
+    - match: '{{builtin_types}}'
+      scope: storage.type.jai
+      set: type-tail
+    - match: (?!{{reserved}}){{ident}}
+      scope: support.type.jai
+      set: type-tail
+    - include: else-pop
+
+  # `Module.Type`, `Type(arguments)`
+  type-tail:
+    - match: (\.)({{ident}})
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: support.type.jai
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      push: arguments
+    - match: (?=\S)|$
+      pop: 1
+
+  # `$T/Constraint`, `$T/interface Constraint`
+  polymorph-constraint:
+    - match: (/)[ \t]*(?:(interface)\b)?(?=[ \t]*[[:alpha:]_.])
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: storage.modifier.jai
+      set: type
+    - match: (?=\S)|$
+      pop: 1
+
+  # `name : Type : value`
+  declaration-value:
+    - match: (:)[ \t]*(\{)
+      captures:
+        1: punctuation.separator.declaration.jai
+        2: punctuation.section.braces.begin.jai
+      set: struct-literal
+    - match: ':'
+      scope: punctuation.separator.declaration.jai
+      pop: 1
+    - include: else-pop
+
+  # `-> int, bool`, `-> (result: int, ok: bool)`, `-> result: int = 0 #must`
+  return-list:
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      push: parameters
+    - match: '#must\b'
+      scope: keyword.other.directive.jai
+    - match: (?!{{reserved}})(\$\$?)?({{ident}})[ \t]*(:)(?![:=])
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: variable.parameter.jai
+        3: punctuation.separator.type.jai
+      push: type
+    - match: (?!{{reserved}})(\$\$?)?({{ident}})(?=[ \t]*:=)
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: variable.parameter.jai
+    - match: ':='
+      scope: punctuation.separator.declaration.jai
+      push: return-default
+    - match: '='
+      scope: keyword.operator.assignment.jai
+      push: return-default
+    # The list continues on the next line only after a comma.
+    - match: (,)[ \t]*\n
+      captures:
+        1: punctuation.separator.comma.jai
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: (?={{type_start}})
+      push: type
+    - match: (?=\S)|$
+      pop: 1
+
+  return-default:
+    - match: (?=[,;{)]|#)
+      pop: 1
+    - include: main
+
+  ###[ EXPRESSIONS ]############################################################
+
+  lambdas:
+    - match: '{{ident}}(?=[ \t]*=>)'
+      scope: variable.parameter.jai
+    - match: \((?=[ \t]*{{ident}}(?:[ \t]*,[ \t]*{{ident}})*[ \t]*\)[ \t]*=>)
+      scope: punctuation.section.group.begin.jai
+      push: lambda-parameters
+
+  lambda-parameters:
+    - match: \)
+      scope: punctuation.section.group.end.jai
+      pop: 1
+    - match: '{{ident}}'
+      scope: variable.parameter.jai
+    - match: ','
+      scope: punctuation.separator.comma.jai
+
+  calls:
+    - match: ({{ident}})[ \t]*(\()
+      captures:
+        1: variable.function.jai
+        2: punctuation.section.group.begin.jai
+      push: arguments
+
+  arguments:
+    - match: \)
+      scope: punctuation.section.group.end.jai
+      pop: 1
+    - match: '{{ident}}(?=[ \t]*=(?![=>]))'
+      scope: variable.parameter.jai
+    - include: brace-items
+    - include: main
+
+  # `f({x = 1}, {y = 2})`, `[{x = 1}, {y = 2}]`: a brace that starts an item is a struct literal.
+  brace-items:
+    - match: (,)[ \t]*(\{)
+      captures:
+        1: punctuation.separator.comma.jai
+        2: punctuation.section.braces.begin.jai
+      push: struct-literal
+    - match: (?<=[(\[])\{
+      scope: punctuation.section.braces.begin.jai
+      push: struct-literal
+
+  members:
+    - match: \.\*
+      scope: keyword.operator.dereference.jai
+    - match: (?<=[[:alnum:]_)\]}"*])(\.)[ \t]*({{ident}})[ \t]*(\()
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: variable.function.jai
+        3: punctuation.section.group.begin.jai
+      push: arguments
+    - match: (?<=[[:alnum:]_)\]}"*])(\.)[ \t]*({{ident}})(?=[ \t]+\.[[:alpha:]_])
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: variable.other.member.jai
+      push: spaced-member
+    - match: (?<=[[:alnum:]_)\]}"*])(\.)[ \t]*({{ident}})
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: variable.other.member.jai
+    - match: (\.)({{ident}})
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: constant.other.jai
+
+  identifiers:
+    - match: (`){{ident}}
+      scope: variable.other.jai
+      captures:
+        1: punctuation.definition.variable.jai
+    - match: '{{builtin_types}}'
+      scope: storage.type.jai
+    # The type of `Type.{...}` and `Type.[...]`.
+    - match: '{{ident}}(?=\.[{\[])'
+      scope: support.type.jai
+    - match: '{{special_variables}}'
+      scope: variable.language.jai
+    - match: '{{constant}}'
+      scope: constant.other.jai
+    # `value   .member`
+    - match: '{{ident}}(?=[ \t]+\.[[:alpha:]_])'
+      push: spaced-member
+    - match: '{{ident}}'
+
+  spaced-member:
+    - match: (\.)({{ident}})
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: variable.other.member.jai
+      pop: 1
+    - include: else-pop
+
+  operators:
+    - match: '---'
+      scope: constant.language.uninitialized.jai
+    - match: '::|:='
+      scope: punctuation.separator.declaration.jai
+    - match: '=>'
+      scope: keyword.declaration.function.arrow.jai
+    - match: <<<=|>>>=|<<=|>>=|&&=|\|\|=|[-+*/%&|^]=
+      scope: keyword.operator.assignment.augmented.jai
+    - match: <<<|>>>|<<|>>
+      scope: keyword.operator.bitwise.shift.jai
+    - match: ==|!=|<=|>=|<|>
+      scope: keyword.operator.comparison.jai
+    - match: '&&|\|\||!'
+      scope: keyword.operator.logical.jai
+    - match: '='
+      scope: keyword.operator.assignment.jai
+    - match: \.\.
+      scope: keyword.operator.range.jai
+    - match: '[-+/%]'
+      scope: keyword.operator.arithmetic.jai
+    - match: \*
+      scope: keyword.operator.jai
+    - match: '[&|^~]'
+      scope: keyword.operator.bitwise.jai
+    - match: \$\$?
+      scope: keyword.operator.polymorph.jai
+
+  ###[ GROUPS ]#################################################################
+
+  groups:
+    - match: (\.)(\{)
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: punctuation.section.braces.begin.jai
+      push: struct-literal
+    - match: (\.)(\[)
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: punctuation.section.brackets.begin.jai
+      push: brackets
+    # `value.(Type)`
+    - match: (\.)(\()
+      captures:
+        1: punctuation.accessor.dot.jai
+        2: punctuation.section.group.begin.jai
+      push: [parens, type]
+    - match: \{
+      scope: punctuation.section.block.begin.jai
+      push: block
+    # `[N] Type` at the start of an expression, `value[index]` otherwise.
+    - match: (?<![[:alnum:]_)\]}"])\[
+      scope: punctuation.section.brackets.begin.jai
+      push: [type, brackets]
+    - match: \[
+      scope: punctuation.section.brackets.begin.jai
+      push: brackets
+    # `#import "Module"()(PARAMETER = value)`
+    - match: (?<=["\)])\(
+      scope: punctuation.section.group.begin.jai
+      push: arguments
+    - match: \(
+      scope: punctuation.section.group.begin.jai
+      push: parens
+    - match: \}
+      scope: punctuation.section.block.end.jai
+    - match: \]
+      scope: punctuation.section.brackets.end.jai
+    - match: \)
+      scope: punctuation.section.group.end.jai
+
+  # `value = {field = 1}`
+  brace-literals:
+    - match: (?<![=!<>])(=)[ \t]*(\{)
+      captures:
+        1: keyword.operator.assignment.jai
+        2: punctuation.section.braces.begin.jai
+      push: struct-literal
+
+  block:
+    - meta_scope: meta.block.jai
+    - match: \}
+      scope: punctuation.section.block.end.jai
+      pop: 1
+    - include: main
+
+  brackets:
+    - match: \]
+      scope: punctuation.section.brackets.end.jai
+      pop: 1
+    - include: brace-items
+    - include: main
+
+  # A parenthesized expression or a parameter list, `name:` appears only in the latter.
+  parens:
+    - match: \)
+      scope: punctuation.section.group.end.jai
+      pop: 1
+    - match: (\$\$?)?(`?{{ident}})(?=[ \t]*:(?!:))
+      captures:
+        1: keyword.operator.polymorph.jai
+        2: variable.parameter.jai
+    - include: main
+
+  struct-literal:
+    - match: \}
+      scope: punctuation.section.braces.end.jai
+      pop: 1
+    - match: '{{ident}}(?=[ \t]*=(?![=>]))'
+      scope: variable.other.member.jai
+    - match: \{
+      scope: punctuation.section.braces.begin.jai
+      push: struct-literal
+    - include: main
+
+  punctuation:
+    - match: ',,'
+      scope: punctuation.separator.context.jai
+    - match: ','
+      scope: punctuation.separator.comma.jai
+    - match: ;
+      scope: punctuation.terminator.jai
+    - match: \.
+      scope: punctuation.accessor.dot.jai

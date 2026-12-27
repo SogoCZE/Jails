@@ -1,113 +1,65 @@
-
-/*
-    --- Base Protocol JSON Structures ---
-*/
-
-LSP_Message :: struct {
-    jsonrpc: string = "2.0";
-}
-
-LSP_Client_Message :: struct(T: Type) {
-    using base: LSP_Message;
+LSP_Message_Header :: struct {
+    id: Raw_JSON_Value;
     method: string;
-    params: T;
+    result: Raw_JSON_Value;
+    error: Raw_JSON_Value;
 }
 
-LSP_Response_Message :: struct {
-    using base: LSP_Message;
-    id: JSON_Value;
+LSP_Params_Message :: struct (Params: Type) {
+    params: Params;
 }
 
-LSP_Request_Message :: struct {
-    using base: LSP_Message;
-    id: JSON_Value;
-    method: string;
+LSP_Response :: struct (Result: Type) {
+    jsonrpc := "2.0";
+    id: Raw_JSON_Value;
+    result: Result;
 }
 
-LSP_Response_Error :: struct (Data_Type: Type) {
-    code: LSP_Error_Codes;
+LSP_Error_Response :: struct {
+    jsonrpc := "2.0";
+    id: Raw_JSON_Value;
+    error: LSP_Response_Error;
+}
+
+LSP_Response_Error :: struct {
+    code: s32;
     message: string;
-    data: Data_Type;
+}
+
+LSP_Notification :: struct (Params: Type) {
+    jsonrpc := "2.0";
+    method: string;
+    params: Params;
+}
+
+LSP_Server_Request :: struct (Params: Type) {
+    jsonrpc := "2.0";
+    id: string;
+    method: string;
+    params: Params;
+}
+
+LSP_Server_Request_Without_Params :: struct {
+    jsonrpc := "2.0";
+    id: string;
+    method: string;
 }
 
 LSP_Error_Codes :: enum s32 {
-    PARSE_ERROR                         :: -32700;
-    INVALID_REQUEST                     :: -32600;
-    METHOD_NOT_FOUND                    :: -32601;
-    INVALID_PARAMS                      :: -32602;
-    INTERNAL_ERROR                      :: -32603;
-    JSON_RPC_RESERVED_ERROR_RANGE_START :: -32099;
-    SERVER_NOT_INITIALIZED              :: -32002;
-    UNKNOWN_ERROR_CODE                  :: -32001;
-    JSON_RPC_RESERVED_ERROR_RANGE_END   :: -32000;
-
-    LSP_RESERVED_ERROR_RANGE_START      :: -32899;
-    REQUEST_FAILED                      :: -32803;
-    SERVER_CANCELLED                    :: -32802;
-    CONTENT_MODIFIED                    :: -32801;
-    REQUEST_CANCELLED                   :: -32800;
-    LSP_RESERVED_ERROR_RANGE_END        :: -32800;
-}
-
-LSP_Notification_Message :: struct {
-    using base: LSP_Message;
-}
-
-LSP_Cancel_Params :: struct {
-    id: JSON_Value;
-}
-
-LSP_Progress_Params :: struct (Value_Type: Type) {
-    token: union {
-        u: u32;
-        s: string;
-    }
-    value: Value_Type;
-}
-
-LSP_Hover_Params :: struct {
-    textDocument: string;
-    position: LSP_Position;
-}
-
-LSP_Hover_Result :: struct {
-    value: string;
-}
-
-LSP_Regular_Expressions_Client_Capabilites :: struct {
-    engine: string;
-    version: *string;
-}
-
-LSP_Log_Message :: struct {
-    using notif: LSP_Notification_Message;
-    method: string = "window/logMessage";
-    params: struct {
-        type: u32;
-        message: string;
-    };
-}
-
-LSP_Window_Show_Message_Type :: enum {
-    ERROR :: 1;
-    WARNING :: 2;
-    INFO :: 3;
-    LOG :: 4;
-    DEBUG :: 5;
-}
-
-LSP_Window_Show_Message :: struct {
-    using request: LSP_Request_Message;
-    method = "window/showMessage";
-    params: struct{
-        type: LSP_Window_Show_Message_Type;
-        message: string;
-    }
+    PARSE_ERROR            :: -32700;
+    INVALID_REQUEST        :: -32600;
+    METHOD_NOT_FOUND       :: -32601;
+    INVALID_PARAMS         :: -32602;
+    INTERNAL_ERROR         :: -32603;
+    SERVER_NOT_INITIALIZED :: -32002;
+    REQUEST_FAILED         :: -32803;
+    CONTENT_MODIFIED       :: -32801;
+    REQUEST_CANCELLED      :: -32800;
 }
 
 LSP_Position :: struct {
-    line: u32;
-    character: u32;
+    line: s64;
+    character: s64;
 }
 
 LSP_Range :: struct {
@@ -115,71 +67,9 @@ LSP_Range :: struct {
     end: LSP_Position;
 }
 
-LSP_Text_Document_Position :: struct {
-    textDocument: LSP_Text_Document_Identifier;
-    position: LSP_Position;
-}
-
-LSP_Request_Message_Document_Symbol :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        textDocument: LSP_Text_Document_Identifier;
-    }
-}
-
-LSP_Request_Message_Workspace_Symbol :: struct {
-    using request: LSP_Request_Message;
-    params: struct{
-        query: string;
-    }
-}
-
-
-LSP_Workspace_Symbol :: struct{
-    name: string;
-    kind: s64;
-    //tags: Tag
-    location: LSP_Location;
-}
-
-LSP_Did_Open_Text_Document :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        textDocument: struct {
-            uri: string;
-            languageID: string;
-            version: u32;
-            text: string;
-        }
-    }
-}
-
-LSP_Did_Save_Text_Document :: LSP_Did_Open_Text_Document;
-
-LSP_Did_Close_Text_Document :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        textDocument: struct {
-            uri: string;
-        }
-    }
-}
-
-LSP_Content_Change :: struct {
-    range: *LSP_Range; // null = full document sync (the whole text is replaced).
-    text: string;
-}
-
-LSP_Did_Change_Text_Document :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        textDocument: struct {
-            uri: string;
-            version: u32;
-        }
-
-        contentChanges: [] LSP_Content_Change;
-    }
+LSP_Location :: struct {
+    uri: string;
+    range: LSP_Range;
 }
 
 LSP_Text_Document_Identifier :: struct {
@@ -187,13 +77,23 @@ LSP_Text_Document_Identifier :: struct {
 }
 
 LSP_Versioned_Text_Document_Identifier :: struct {
-    using base: LSP_Text_Document_Identifier;
-    version: int;
+    uri: string;
+    version: s64;
 }
 
-LSP_Optinal_Versioned_Text_Document_Identifier :: struct {
-    using base: LSP_Text_Document_Identifier;
-    version: *int;
+LSP_Text_Document_Item :: struct {
+    uri: string;
+    languageId: string;
+    version: s64;
+    text: string;
+}
+
+LSP_Text_Document_Params :: struct {
+    textDocument: LSP_Text_Document_Identifier;
+}
+
+LSP_Cancel_Params :: struct {
+    id: Raw_JSON_Value;
 }
 
 LSP_Text_Document_Position_Params :: struct {
@@ -201,84 +101,294 @@ LSP_Text_Document_Position_Params :: struct {
     position: LSP_Position;
 }
 
-LSP_Document_Filter :: struct {
-    language: *string;
-    scheme: *string;
-    pattern: *string;
+LSP_Text_Document_Range_Params :: struct {
+    textDocument: LSP_Text_Document_Identifier;
+    range: LSP_Range;
 }
-
-LSP_Document_Selector :: []LSP_Document_Filter;
-
-/* TextEdit & AnnotatedTextEdit */
 
 LSP_Text_Edit :: struct {
     range: LSP_Range;
     newText: string;
 }
 
-LSP_Change_Annotation :: struct {
-    label: string;
-    needsConfrirmation: *bool;
-    description: *string;
+LSP_Workspace_Edit :: struct {
+    changes: Table(string, [..]LSP_Text_Edit); // Key is URI.
 }
 
-LSP_Annotation_Text_Edit :: struct {
-    using base: LSP_Text_Edit;
-    annotationID: string;
+LSP_MARKUP_MARKDOWN :: "markdown";
+
+LSP_Markup_Content :: struct {
+    kind: string;
+    value: string;
 }
 
-LSP_Text_Document_Edit :: struct {
-    textDocument: LSP_Optinal_Versioned_Text_Document_Identifier;
-    edits: [] union {
-        textEdit: LSP_Text_Edit;
-        annotatedTextEdit: LSP_Annotation_Text_Edit;
+LSP_Command :: struct {
+    title: string;
+    command: string;
+    arguments: [..]Raw_JSON_Value; @json_optional
+}
+
+LSP_Initialize_Params :: struct {
+    processId: *s64;
+    rootUri: string;
+    rootPath: string;
+    workspaceFolders: [..]LSP_Workspace_Folder;
+    capabilities: LSP_Client_Capabilities;
+    initializationOptions: Raw_JSON_Value;
+    clientInfo: LSP_Client_Info;
+}
+
+LSP_Workspace_Folder :: struct {
+    uri: string;
+    name: string;
+}
+
+LSP_Client_Info :: struct {
+    name: string;
+    version: string;
+}
+
+LSP_Client_Capabilities :: struct {
+    general: struct {
+        positionEncodings: [..]string;
+    };
+
+    textDocument: struct {
+        completion: struct {
+            completionItem: struct {
+                snippetSupport: bool;
+                labelDetailsSupport: bool;
+                insertReplaceSupport: bool;
+            };
+        };
+
+        documentSymbol: struct {
+            hierarchicalDocumentSymbolSupport: bool;
+        };
+
+        publishDiagnostics: struct {
+            relatedInformation: bool;
+        };
+    };
+
+    workspace: struct {
+        didChangeWatchedFiles: struct {
+            dynamicRegistration: bool;
+        };
+
+        semanticTokens: struct {
+            refreshSupport: bool;
+        };
+    };
+
+    window: struct {
+        workDoneProgress: bool;
     };
 }
 
-
-/* Location */
-
-LSP_Location :: struct {
-    uri: string;
-    range: LSP_Range;
+LSP_Initialize_Result :: struct {
+    capabilities: LSP_Server_Capabilities;
+    serverInfo: struct {
+        name: string;
+        version: string;
+    };
 }
 
-LSP_Location_Link :: struct {
-    originSelectionRange: LSP_Range;
-    targetUri: string;
-    targetRange: LSP_Range;
-    targetSelectionRange: LSP_Range;
+LSP_Server_Capabilities :: struct {
+    positionEncoding: string;
+
+    textDocumentSync: struct {
+        openClose := true;
+        change: s32 = 2; // Incremental
+        save: struct {
+            includeText := false;
+        };
+    };
+
+    completionProvider: struct {
+        triggerCharacters: []string;
+        resolveProvider := true;
+        completionItem: struct {
+            labelDetailsSupport := true;
+        };
+    };
+
+    hoverProvider := true;
+
+    signatureHelpProvider: struct {
+        triggerCharacters: []string;
+        retriggerCharacters: []string;
+    };
+
+    definitionProvider := true;
+    declarationProvider := true;
+    typeDefinitionProvider := true;
+    implementationProvider := true;
+    referencesProvider := true;
+    documentHighlightProvider := true;
+
+    renameProvider: struct {
+        prepareProvider := true;
+    };
+
+    documentSymbolProvider: struct {
+        label := "Jai";
+    };
+
+    workspaceSymbolProvider := true;
+    semanticTokensProvider: *LSP_Semantic_Tokens_Options; @json_optional
+    foldingRangeProvider := true;
+    selectionRangeProvider := true;
+
+    documentLinkProvider: struct {
+        resolveProvider := false;
+    };
+
+    callHierarchyProvider := true;
+    typeHierarchyProvider := true;
+
+    executeCommandProvider: struct {
+        commands: []string;
+    };
+
+    workspace: struct {
+        workspaceFolders: struct {
+            supported := true;
+            changeNotifications := false;
+        };
+
+        fileOperations: struct {
+            willRename: LSP_File_Operation_Registration_Options;
+            didRename: LSP_File_Operation_Registration_Options;
+        };
+    };
 }
 
-/* Diagnostic */
+LSP_File_Operation_Registration_Options :: struct {
+    filters: []LSP_File_Operation_Filter;
+}
 
-LSP_Publish_Diagnostics :: struct {
+LSP_File_Operation_Filter :: struct {
+    pattern: struct {
+        glob: string;
+        matches: string; @json_optional
+    };
+}
+
+LSP_Semantic_Tokens_Options :: struct {
+    legend: LSP_Semantic_Tokens_Legend;
+    range := true;
+    full := true;
+}
+
+LSP_Semantic_Tokens_Legend :: struct {
+    tokenTypes: []string;
+    tokenModifiers: []string;
+}
+
+LSP_Registration_Params :: struct {
+    registrations: []LSP_Registration;
+}
+
+LSP_Registration :: struct {
+    id: string;
+    method: string;
+    registerOptions: struct {
+        watchers: []LSP_File_System_Watcher;
+    };
+}
+
+LSP_File_System_Watcher :: struct {
+    globPattern: string;
+}
+
+LSP_Message_Type :: enum s32 {
+    ERROR   :: 1;
+    WARNING :: 2;
+    INFO    :: 3;
+    LOG     :: 4;
+}
+
+LSP_Log_Message_Params :: struct {
+    type: LSP_Message_Type;
+    message: string;
+}
+
+LSP_Work_Done_Progress_Create_Params :: struct {
+    token: string;
+}
+
+LSP_Progress_Params :: struct {
+    token: string;
+    value: struct {
+        kind: string;
+        title: string; @json_optional
+        message: string; @json_optional
+    };
+}
+
+LSP_Did_Open_Params :: struct {
+    textDocument: LSP_Text_Document_Item;
+}
+
+LSP_Did_Change_Params :: struct {
+    textDocument: LSP_Versioned_Text_Document_Identifier;
+    contentChanges: [..]LSP_Content_Change;
+}
+
+LSP_Content_Change :: struct {
+    range: *LSP_Range; // Null when whole document changed
+    text: string;
+}
+
+LSP_Did_Change_Watched_Files_Params :: struct {
+    changes: [..]LSP_File_Event;
+}
+
+LSP_File_Change_Type :: enum s32 {
+    CREATED :: 1;
+    CHANGED :: 2;
+    DELETED :: 3;
+}
+
+LSP_File_Event :: struct {
     uri: string;
-    diagnostics: []LSP_Diagnostic;
+    type: LSP_File_Change_Type;
+}
+
+LSP_Did_Change_Configuration_Params :: struct {
+    settings: Raw_JSON_Value;
+}
+
+LSP_Execute_Command_Params :: struct {
+    command: string;
+    arguments: [..]Raw_JSON_Value;
+}
+
+LSP_Rename_Files_Params :: struct {
+    files: [..]LSP_File_Rename;
+}
+
+LSP_File_Rename :: struct {
+    oldUri: string;
+    newUri: string;
+}
+
+LSP_Diagnostic_Severity :: enum s32 {
+    ERROR       :: 1;
+    WARNING     :: 2;
+    INFORMATION :: 3;
+    HINT        :: 4;
 }
 
 LSP_Diagnostic :: struct {
     range: LSP_Range;
-    // code: *string; // @NOTE: potentionaly int
-    severity: s64; // *LSP_Diagnostic_Severity;
-    // codeDescription: LSP_Code_Description;
-    // source: *string;
+    severity: LSP_Diagnostic_Severity; @json_optional
+    code: Raw_JSON_Value; @json_optional
+    source: string; @json_optional
     message: string;
-    // tags: *[]LSP_Diagnostic_Tag; //
-    // relatedInformation: *[]LSP_Diagnostic_Related_Information;
-    // data: *Any;
-}
-
-LSP_Diagnostic_Severity :: enum {
-    ERROR :: 1;
-    WARNING;
-    INFORMATION;
-    HINT;
-}
-
-LSP_Diagnostic_Tag :: enum {
-    UNNECESARY;
-    DEPRECATED;
+    relatedInformation: [..]LSP_Diagnostic_Related_Information; @json_optional
+    data: Raw_JSON_Value; @json_optional
 }
 
 LSP_Diagnostic_Related_Information :: struct {
@@ -286,532 +396,251 @@ LSP_Diagnostic_Related_Information :: struct {
     message: string;
 }
 
-LSP_Code_Description :: struct {
-    href: string;
-}
-
-
-/* Command */
-
-LSP_Command :: struct {
-    title: string;
-    command: string;
-    arguments: *[]Any;
-}
-
-/* Markup Content */
-
-
-/* --- @todo: FIX ---
-LSP_Markup_Kind :: enum {
-    PLAIN_TEXT; @JsonName(plaintext)
-    MARKDOWN; @JsonName(markdown)
-}
-
-LSP_Markup_Content :: struct {
-    kind: LSP_Markup_Kind;
-    value: string;
-}
-
-LSP_Markdown_Client_Capabilities :: struct {
-    parser: string;
-    version: *string;
-    allowedTags: *[]string;
-}
-*/
-
-
-/* File Resource changes*/
-
-LSP_Create_File_Options :: struct {
-    overwrite: *bool;
-    ignoreIfExists: *bool;
-}
-
-LSP_Create_File :: struct {
-    kind: string = "create";
+LSP_Publish_Diagnostics_Params :: struct {
     uri: string;
-    options: *LSP_Create_File_Options;
-    annotationID: *string;
+    diagnostics: []LSP_Diagnostic;
 }
 
-LSP_Rename_File_Options :: struct {
-    overwrite: *bool;
-    ignoreIfExists: *bool;
+LSP_Completion_Item_Kind :: enum s32 {
+    TEXT           :: 1;
+    METHOD         :: 2;
+    FUNCTION       :: 3;
+    CONSTRUCTOR    :: 4;
+    FIELD          :: 5;
+    VARIABLE       :: 6;
+    CLASS          :: 7;
+    INTERFACE      :: 8;
+    MODULE         :: 9;
+    PROPERTY       :: 10;
+    UNIT           :: 11;
+    VALUE          :: 12;
+    ENUM           :: 13;
+    KEYWORD        :: 14;
+    SNIPPET        :: 15;
+    COLOR          :: 16;
+    FILE           :: 17;
+    REFERENCE      :: 18;
+    FOLDER         :: 19;
+    ENUM_MEMBER    :: 20;
+    CONSTANT       :: 21;
+    STRUCT         :: 22;
+    EVENT          :: 23;
+    OPERATOR       :: 24;
+    TYPE_PARAMETER :: 25;
 }
 
-LSP_Rename_File :: struct {
-    kind: string = "rename";
-    oldUri: string;
-    newUri: string;
-    options: *LSP_Rename_File_Options;
-    annotationID: *string;
+LSP_Insert_Text_Format :: enum s32 {
+    PLAIN_TEXT :: 1;
+    SNIPPET    :: 2;
 }
 
-LSP_Delete_File_Options :: struct {
-    recursive: *bool;
-    ignoreIfExists: *bool;
+LSP_Completion_Item_Tag :: enum s32 {
+    DEPRECATED :: 1;
 }
 
-LSP_Delete_File :: struct {
-    kind: string = "delete";
-    uri: string;
-    options: *LSP_Delete_File_Options;
-    annotationID: *string;
-}
-
-
-
-
-/* Workspace Edit */
-
-LSP_Workspace_Edit :: struct {
-    changes: *JSON_Object; // 🛑 optional { [uri: DocumentUri]: []TextEdit; };
-    documentChandes: *JSON_Object; // 🛑 optional []TextDocument | [](TextDocumentEdit | CreateFile | RenameFile | DeleteFile)
-    // changeAnnotations: *Hash_Table(string, []LSP_Change_Annotation); // 🛑
-}
-
-LSP_Workspace_Edit_Client_Capabilites :: struct {
-    documentChandes: *bool;
-    resourcesOperatins: *[]LSP_Resource_Operation_Kind;
-    failureHandling: *LSP_Failure_Handling_Kind;
-    normalizesLineEndings: *bool;
-    changeAnnotationsSupport: struct {
-        groupsOnLabel: *bool;
-    }
-}
-
-LSP_Resource_Operation_Kind :: enum {
-    CREATE;
-    RENAME;
-    DELETE;
-}
-
-LSP_Failure_Handling_Kind :: enum {
-    ABORT;
-    TRANSACTION;
-    UNDO;
-    TEXT_ONLY_TRANSACTIONAL; // 🛑 textOnlyTransactional
-}
-
-
-/* Work Done Progress */
-
-LSP_Work_Done_Progess_Begin :: struct {
-    kind: string = "begin";
-    title: string;
-    cancellable: *bool;
-    message: *string;
-    precentage: *u8;
-}
-
-LSP_Work_Done_Progress_Report :: struct {
-    kind: string = "report";
-    cancellable: *bool;
-    message: *string;
-    precentage: *u8;
-}
-
-LSP_Work_Done_Progress_Done :: struct {
-    kind: string = "end";
-    message: *string;
-}
-
-LSP_Work_Done_Progess_Params :: struct {
-    workDoneToken: string; // 🛑 integer | string;
-}
-
-LSP_Work_Done_Progress_Options :: struct {
-    workDoneProgress: *bool;
-}
-
-LSP_Partial_Result_Params :: struct {
-    partialResultToken: string; // 🛑 integer | string;
-}
-
-
-/* Server Lifecycle */
-// 📌
-
-LSP_Document_Symbol :: struct {
-    name: string;
-    detail: string;
-    kind: s64;
-    range: LSP_Range;
-    selectionRange: LSP_Range;
-    children: []LSP_Document_Symbol;
-}
-
-LSP_Symbol_Kind :: enum s64 {
-    FILE :: 1;
-    MODULE :: 2;
-    NAMESPACE :: 3;
-    PACKAGE :: 4;
-    CLASS :: 5;
-    METHOD :: 6;
-    PROPERTY :: 7;
-    FIELD :: 8;
-    CONSTRUCTOR :: 9;
-    ENUM :: 10;
-    INTERFACE :: 11;
-    FUNCTION :: 12;
-    VARIABLE :: 13;
-    CONSTANT :: 14;
-    STRING :: 15;
-    NUMBER :: 16;
-    BOOLEAN :: 17;
-    ARRAY :: 18;
-    OBJECT :: 19;
-    KEY :: 20;
-    NULL :: 21;
-    ENUM_MEMBER :: 22;
-    STRUCT :: 23;
-    EVENT :: 24;
-    OPERATOR :: 25;
-    TYPE_PARAMETER :: 26;
-}
-
-Workspace_Folder :: struct {
-    uri: string;
-    name: string;
-}
-
-LSP_Request_Message_Initialize :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        clientInfo: struct {
-            name: string;
-            version: string;
-        };
-
-        rootPath: *string;
-        rootUri: *string;
-        workspaceFolders: *[]Workspace_Folder;
-    }
-}
-
-LSP_Result_Initialize :: struct {
-    capabilities: struct {
-        //semanticTokensProvider := true;
-        documentSymbolProvider := true;
-        workspaceSymbolProvider := true;
-
-        definitionProvider := true;
-        // hoverProvider := true;
-
-        signatureHelpProvider: struct {
-            triggerCharacters   := string.["("];
-            retriggerCharacters := string.[","];
-        }
-
-        completionProvider: struct {
-            triggerCharacters := string.[".", ":", "=", "\"", "#", "/"];
-        };
-
-        textDocumentSync: struct {
-            openClose := true;
-            save := true;
-            change := 2;
-        };
-    };
-
-    serverInfo: struct {
-        name := "Jails";
-        version := VERSION;
-    };
-}
-
-LSP_Request_Message_Definition :: struct {
-    using request: LSP_Request_Message;
-    params: LSP_Text_Document_Position;
-}
-
-LSP_Request_Message_Hover :: struct {
-    using request: LSP_Request_Message;
-    params: LSP_Text_Document_Position;
-}
-
-LSP_Request_Message_Completion :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        using base: LSP_Text_Document_Position;
-        _context: struct {
-            triggerKind: enum {
-                Invoked :: 1;
-                TriggerCharacter :: 2;
-                TriggerForIncompleteCompletions :: 3;
-            }
-            triggerCharacter: string;
-        } @JsonName(context)
-    }
-}
-
-LSP_Request_Message_Signature_Help :: struct {
-    using request: LSP_Request_Message;
-    params: struct {
-        using base: LSP_Text_Document_Position;
-        _context: struct {
-            triggerKind: enum {
-                Invoked :: 1;
-                TriggerCharacter :: 2;
-                ContentChange :: 3;
-            }
-            triggerCharacter: string;
-            isRetrigger: bool;
-            activeSignatureHelp: *LSP_Signature_Help;
-        } @JsonName(context)
-    }
-}
-
-LSP_Signature_Help :: struct {
-    signatures: []LSP_Signature_Information;
-    activeSignature: u32;
-    activeParameter: u32;
-}
-
-LSP_Signature_Information :: struct {
-    label: string;
-    documentation: string;
-    parameters: []LSP_Parameter_Information;
-    activeParameter: u32;
-}
-
-LSP_Parameter_Information :: struct {
-    label: string;
-    documentation: string;
+LSP_Completion_List :: struct {
+    isIncomplete: bool;
+    items: []LSP_Completion_Item;
 }
 
 LSP_Completion_Item :: struct {
     label: string;
-    detail: string;
-    insertText: string;
-    documentation: string;
-    deprecated: bool;
+    labelDetails: *LSP_Completion_Item_Label_Details; @json_optional
+    kind: LSP_Completion_Item_Kind; @json_optional
+    tags: [..]LSP_Completion_Item_Tag; @json_optional
+    detail: string; @json_optional
+    documentation: *LSP_Markup_Content; @json_optional
+    sortText: string; @json_optional
+    filterText: string; @json_optional
+    insertText: string; @json_optional
+    insertTextFormat: LSP_Insert_Text_Format; @json_optional
+    textEdit: *LSP_Completion_Text_Edit; @json_optional
+    additionalTextEdits: []LSP_Text_Edit; @json_optional
+    command: *LSP_Command; @json_optional
+    data: *LSP_Completion_Item_Data; @json_optional
+}
 
-    labelDetails: struct {
-        detail: string;
-        description: string;
-    };
+LSP_Completion_Item_Label_Details :: struct {
+    detail: string; @json_optional
+    description: string; @json_optional
+}
 
-    Insert_Text_Format :: enum u8 {
-        PLAIN_TEXT :: 1;
-        SNIPPET :: 2;
-    }
+LSP_Completion_Text_Edit :: struct {
+    newText: string;
+    range: *LSP_Range; @json_optional
+    insert: *LSP_Range; @json_optional
+    replace: *LSP_Range; @json_optional
+}
 
-    insertTextFormat: u8 = xx Insert_Text_Format.PLAIN_TEXT;
-
-    kind: u8;
-
-    Kind :: enum u8 {
-        Text :: 1;
-        Method :: 2;
-        Function :: 3;
-        Constructor :: 4;
-        Field :: 5;
-        Variable :: 6;
-        Class :: 7;
-        Interface :: 8;
-        Module :: 9;
-        Property :: 10;
-        Unit :: 11;
-        Value :: 12;
-        Enum :: 13;
-        Keyword :: 14;
-        Snippet :: 15;
-        Color :: 16;
-        File :: 17;
-        Reference :: 18;
-        Folder :: 19;
-        EnumMember :: 20;
-        Constant :: 21;
-        Struct :: 22;
-        Event :: 23;
-        Operator :: 24;
-        TypeParameter :: 25;
-    };
+LSP_Completion_Item_Data :: struct {
+    path: string;
+    line: s64;
+    column: s64;
+    name: string;
+    signature: string; @json_optional
+    overloads: s64; @json_optional
 }
 
 LSP_Hover :: struct {
-    contents: string;
-    contentFormat:= "markdown";
+    contents: LSP_Markup_Content;
+    range: *LSP_Range; @json_optional
 }
 
-LSP_Folding_Range_Client_Capabilities :: struct {
-    dynamicRegistration: *bool;
-    rangeLimit: *u32;
-    lineFoldingOnly: *bool;
-    foldingRangeKind: LSP_Folding_Range_Kind;
-    foldingRange: struct{
-        collapsedText: *bool;
-    }
+LSP_Signature_Help :: struct {
+    signatures: []LSP_Signature_Information;
+    activeSignature: s64;
+    activeParameter: s64;
 }
 
-LSP_Folding_Range_Options :: struct {
-    //using base: LSP_Work_Done_Progress_Options;
+LSP_Signature_Information :: struct {
+    label: string;
+    documentation: *LSP_Markup_Content; @json_optional
+    parameters: []LSP_Parameter_Information;
+    activeParameter: s64;
 }
 
-LSP_Folding_Range_Registration_Options :: struct {
-    //using textDocumentRegistrationOptions: LSP_Text_Document_Registration_Options;
-    //using foldingRangeOptions: LSP_Folding_range_Options;
-    //using staticRegistrationOptions: LSP_Static_Registration_Options;
+LSP_Parameter_Information :: struct {
+    label: [2]s64;
 }
 
-LSP_Folding_Range_Params :: struct {
-    //using workDoneProgressParams: LSP_Work_Done_Progress_Params;
-    //using partialResultParams: LSP_Partial_Result_Params;
-    //textDocument: LSP_Text_Document_Identifier;
+LSP_Reference_Params :: struct {
+    textDocument: LSP_Text_Document_Identifier;
+    position: LSP_Position;
+    reference_context: struct {
+        includeDeclaration := true;
+    }; @json(context)
 }
 
-LSP_Folding_Range_Kind :: enum {
-    Comment;
-    Imports;
-    Region;
+LSP_Document_Highlight_Kind :: enum s32 {
+    TEXT  :: 1;
+    READ  :: 2;
+    WRITE :: 3;
+}
+
+LSP_Document_Highlight :: struct {
+    range: LSP_Range;
+    kind: LSP_Document_Highlight_Kind;
+}
+
+LSP_Prepare_Rename_Result :: struct {
+    range: LSP_Range;
+    placeholder: string;
+}
+
+LSP_Rename_Params :: struct {
+    textDocument: LSP_Text_Document_Identifier;
+    position: LSP_Position;
+    newName: string;
+}
+
+LSP_Symbol_Kind :: enum s32 {
+    FILE           :: 1;
+    MODULE         :: 2;
+    NAMESPACE      :: 3;
+    PACKAGE        :: 4;
+    CLASS          :: 5;
+    METHOD         :: 6;
+    PROPERTY       :: 7;
+    FIELD          :: 8;
+    CONSTRUCTOR    :: 9;
+    ENUM           :: 10;
+    INTERFACE      :: 11;
+    FUNCTION       :: 12;
+    VARIABLE       :: 13;
+    CONSTANT       :: 14;
+    STRING         :: 15;
+    NUMBER         :: 16;
+    BOOLEAN        :: 17;
+    ARRAY          :: 18;
+    OBJECT         :: 19;
+    KEY            :: 20;
+    NULL           :: 21;
+    ENUM_MEMBER    :: 22;
+    STRUCT         :: 23;
+    EVENT          :: 24;
+    OPERATOR       :: 25;
+    TYPE_PARAMETER :: 26;
+}
+
+LSP_Symbol_Tag :: enum s32 {
+    DEPRECATED :: 1;
+}
+
+LSP_Document_Symbol :: struct {
+    name: string;
+    detail: string; @json_optional
+    kind: LSP_Symbol_Kind;
+    tags: [..]LSP_Symbol_Tag; @json_optional
+    range: LSP_Range;
+    selectionRange: LSP_Range;
+    children: [..]LSP_Document_Symbol; @json_optional
+}
+
+LSP_Symbol_Information :: struct {
+    name: string;
+    kind: LSP_Symbol_Kind;
+    tags: [..]LSP_Symbol_Tag; @json_optional
+    location: LSP_Location;
+    containerName: string; @json_optional
+}
+
+LSP_Workspace_Symbol_Params :: struct {
+    query: string;
+}
+
+LSP_Semantic_Tokens :: struct {
+    data: []u32;
 }
 
 LSP_Folding_Range :: struct {
-    startLine: u32;
-    startCharacter: *u32;
-    endLine: u32;
-    endCharacter: *u32;
-    kind: *LSP_Folding_Range_Kind;
-    collapsedText: *string;
-}
-
-LSP_Selection_Range_Client_Capabilities :: struct {
-    dynamicRegistration: *bool;
-}
-
-LSP_Selection_Range_Options :: struct {
-    //using base: LSP_Work_Done_Progress_Options;
-}
-
-LSP_Selection_Range_Registration_Options :: struct {
-    using selectionRangeOptions: LSP_Selection_Range_Options;
-    //using textDocumentRegistrationOptions: LSP_Text_Document_Registration_Options;
-    //using staticRegistrationOptions: LSP_Static_Registration_Options;
+    startLine: s64;
+    endLine: s64;
+    kind: string; @json_optional
 }
 
 LSP_Selection_Range_Params :: struct {
-    //using workDoneProgressParams: LSP_Work_Done_Progress_Params;
-    //using partialResultParams: LSP_Partial_Result_Params;
-    //textDocument: LSP_Text_Document_Identifier;
-    positions: []LSP_Position;
+    textDocument: LSP_Text_Document_Identifier;
+    positions: [..]LSP_Position;
 }
 
 LSP_Selection_Range :: struct {
     range: LSP_Range;
-    parent: *LSP_Selection_Range;
+    parent: *LSP_Selection_Range; @json_optional
 }
 
-LSP_Document_Symbol_Client_Capabilities :: struct {
-    dynamicRegistration: *bool;
-    symbolKind: struct {
-        valueSet: *[]s64;
-    }
-    hierarchicalDocumentSymbolSupport: *bool;
-    tagSupport: struct {
-        valueSet: *[]s64;
-    }
-    labelSupport: *bool;
+LSP_Document_Link :: struct {
+    range: LSP_Range;
+    target: string;
+    tooltip: string; @json_optional
 }
 
-LSP_Document_Symbol_Options :: struct {
-    //using workDoneProgressOptions: LSP_Work_Done_Progress_Options;
-    label: *string;
+LSP_Declaration_Data :: struct {
+    path: string;
+    line: s64;
+    character: s64;
 }
 
-LSP_Document_Symbol_Registration_Options :: struct {
-    //using textDocumentRegistrationOptions: LSP_Text_Document_Registration_Options;
-    //using documentSymbolOptions: LSP_Document_Symbol_Options;
+LSP_Hierarchy_Item :: struct {
+    name: string;
+    kind: LSP_Symbol_Kind;
+    tags: [..]LSP_Symbol_Tag; @json_optional
+    detail: string; @json_optional
+    uri: string;
+    range: LSP_Range;
+    selectionRange: LSP_Range;
+    data: *LSP_Declaration_Data; @json_optional
 }
 
-LSP_Document_Symbol_Params :: struct {
-    //using workDoneProgressParams: LSP_Work_Done_Progress_Params;
-    //using partialResultParams: LSP_Partial_Result_Params;
-    //textDocument: LSP_Text_Document_Identifier;
+LSP_Hierarchy_Item_Params :: struct {
+    item: LSP_Hierarchy_Item;
 }
 
-lsp_log :: (message : string, data : *void, info : Log_Info) {
-    sent_log: LSP_Log_Message = .{};
-    sent_log.params.message = message;
-
-    if message.count > 0 && message.data[message.count - 1] == #char "\n" then sent_log.params.message.count -= 1;
-
-    if info.common_flags == {
-        case .ERROR;
-            sent_log.params.type = 1;
-        case .WARNING;
-            sent_log.params.type = 2;
-        case .VERBOSE_ONLY;
-            sent_log.params.type = 4;
-        case;
-            sent_log.params.type = 3;
-    }
-
-    lsp_send(sent_log);
+LSP_Call_Hierarchy_Incoming_Call :: struct {
+    from: LSP_Hierarchy_Item;
+    fromRanges: []LSP_Range;
 }
 
-lsp_window_message :: (format: string, args: ..Any, type: LSP_Window_Show_Message_Type = .INFO) {
-    content := sprint(format, ..args);
-    message: LSP_Window_Show_Message;
-    message.params.message = content;
-    message.params.type = type;
-    lsp_send(message);
-    free(content);
-}
-
-stdout_lock: Mutex;
-
-init_lsp_output :: () {
-    init(*stdout_lock);
-}
-
-lsp_send :: (data: $T) {
-    body := json_write_string(data);
-    defer free(body);
-
-    lock(*stdout_lock);
-    defer unlock(*stdout_lock);
-
-    print("Content-Length: %\r\n\r\n%", body.count, body);
-}
-
-lsp_respond :: (id: JSON_Value, data: $T) {
-    Full_Reply :: struct {
-        using response: LSP_Response_Message;
-        result: T;
-    }
-
-    lsp_send(Full_Reply.{
-        response.id=id,
-        result=data,
-    });
-}
-
-// lsp_respond_with_already_json_serialized_result_data :: (id: u32, data: string){
-//     Reply_With_Placeholder :: struct {
-//         using response: LSP_Response_Message;
-//         result := "T";
-//     }
-
-//     body_with_placeholder := json_write_string(Reply_With_Placeholder.{id = id});
-//     defer free(body_with_placeholder);
-
-//     found_separator, prefix, postfix := split_from_right(body_with_placeholder, "\"T\"");
-
-//     assert(found_separator);
-//     final_body := tprint("%0%0%0", prefix, data, postfix);
-
-//     print("Content-Length: %\r\n\r\n%", final_body.count, final_body);
-// }
-
-lsp_respond_with_error :: (id: JSON_Value, code: LSP_Error_Codes, message: string, data: $T) {
-    reply: struct {
-        using response: LSP_Response_Message;
-        error: LSP_Response_Error(T);
-    };
-
-    reply.id = id;
-    reply.error = .{code, message, data};
-    lsp_send(reply);
+LSP_Call_Hierarchy_Outgoing_Call :: struct {
+    to: LSP_Hierarchy_Item;
+    fromRanges: []LSP_Range;
 }

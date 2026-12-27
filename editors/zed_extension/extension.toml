@@ -1,0 +1,18 @@
+id = "jails"
+name = "Jai (Jails)"
+version = "0.1.0"
+schema_version = 1
+authors = ["Patrik Smělý"]
+description = "Jai language support: tree-sitter highlighting and the Jails language server."
+repository = "https://github.com/SogoCZE/Jails"
+
+[grammars.jai]
+repository = "https://github.com/SogoCZE/tree-sitter-jai"
+rev = "a28d97bfa9ea0d057cc6ec6afc2d9dabd7d922dd"
+
+[language_servers.jails]
+name = "Jails"
+languages = ["Jai"]
+
+[language_servers.jails.language_ids]
+"Jai" = "jai"

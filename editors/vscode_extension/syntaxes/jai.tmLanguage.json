@@ -1,0 +1,2119 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "Jai",
+	"scopeName": "source.jai",
+	"patterns": [
+		{
+			"include": "#comments"
+		},
+		{
+			"include": "#shebang"
+		},
+		{
+			"include": "#here-strings"
+		},
+		{
+			"include": "#asm"
+		},
+		{
+			"include": "#char-literal"
+		},
+		{
+			"include": "#strings"
+		},
+		{
+			"include": "#notes"
+		},
+		{
+			"include": "#directives"
+		},
+		{
+			"include": "#numbers"
+		},
+		{
+			"include": "#literals"
+		},
+		{
+			"include": "#declarations"
+		},
+		{
+			"include": "#keywords"
+		},
+		{
+			"include": "#lambda-parameters"
+		},
+		{
+			"include": "#parameter-list"
+		},
+		{
+			"include": "#prefix-dereference"
+		},
+		{
+			"include": "#parens"
+		},
+		{
+			"include": "#calls"
+		},
+		{
+			"include": "#member-access"
+		},
+		{
+			"include": "#type-annotation"
+		},
+		{
+			"include": "#return-types"
+		},
+		{
+			"include": "#operators"
+		},
+		{
+			"include": "#brackets"
+		},
+		{
+			"include": "#braces"
+		},
+		{
+			"include": "#punctuation"
+		},
+		{
+			"include": "#polymorphic"
+		},
+		{
+			"include": "#identifiers"
+		}
+	],
+	"repository": {
+		"comments": {
+			"patterns": [
+				{
+					"name": "comment.block.jai",
+					"begin": "/\\*",
+					"end": "\\*/",
+					"captures": {
+						"0": {
+							"name": "punctuation.definition.comment.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#comments"
+						}
+					]
+				},
+				{
+					"name": "comment.line.double-slash.jai",
+					"match": "(//).*",
+					"captures": {
+						"1": {
+							"name": "punctuation.definition.comment.jai"
+						}
+					}
+				}
+			]
+		},
+		"shebang": {
+			"name": "comment.line.shebang.jai",
+			"match": "^(#!).*",
+			"captures": {
+				"1": {
+					"name": "punctuation.definition.comment.jai"
+				}
+			}
+		},
+		"here-strings": {
+			"patterns": [
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:arm)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.arm",
+					"patterns": [
+						{
+							"include": "source.arm"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:bat|batch)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.bat",
+					"patterns": [
+						{
+							"include": "source.batchfile"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:cpp)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.cpp",
+					"patterns": [
+						{
+							"include": "source.cpp"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:css)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.css",
+					"patterns": [
+						{
+							"include": "source.css"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:cs|csharp)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.csharp",
+					"patterns": [
+						{
+							"include": "source.cs"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:c)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.c",
+					"patterns": [
+						{
+							"include": "source.c"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:glsl|shader|vert|frag)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.glsl",
+					"patterns": [
+						{
+							"include": "source.glsl"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:hlsl)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.hlsl",
+					"patterns": [
+						{
+							"include": "source.hlsl"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:metal|msl)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.metal",
+					"patterns": [
+						{
+							"include": "source.metal"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:wgsl)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.wgsl",
+					"patterns": [
+						{
+							"include": "source.wgsl"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:shaderlab)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.shaderlab",
+					"patterns": [
+						{
+							"include": "source.shaderlab"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:jai)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.jai",
+					"patterns": [
+						{
+							"include": "source.jai"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:java)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.java",
+					"patterns": [
+						{
+							"include": "source.java"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:jsonc)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.jsonc",
+					"patterns": [
+						{
+							"include": "source.json.comments"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:json)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.json",
+					"patterns": [
+						{
+							"include": "source.json"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:js|javascript)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.javascript",
+					"patterns": [
+						{
+							"include": "source.js"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:ts|typescript)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.typescript",
+					"patterns": [
+						{
+							"include": "source.ts"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:lua)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.lua",
+					"patterns": [
+						{
+							"include": "source.lua"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:make|makefile)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.makefile",
+					"patterns": [
+						{
+							"include": "source.makefile"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:powershell|psl|ps1)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.powershell",
+					"patterns": [
+						{
+							"include": "source.powershell"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:py|python)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.python",
+					"patterns": [
+						{
+							"include": "source.python"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:sh|bash|shell)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.shellscript",
+					"patterns": [
+						{
+							"include": "source.shell"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:sql)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.sql",
+					"patterns": [
+						{
+							"include": "source.sql"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:toml)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.toml",
+					"patterns": [
+						{
+							"include": "source.toml"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:yaml|yml)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.yaml",
+					"patterns": [
+						{
+							"include": "source.yaml"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:vdf|valve)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.vdf",
+					"patterns": [
+						{
+							"include": "source.vdf"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:x64|x86_64)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.asm",
+					"patterns": [
+						{
+							"include": "source.asm.x86_64"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:html)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.html",
+					"patterns": [
+						{
+							"include": "text.html.derivative"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:md|markdown)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.markdown",
+					"patterns": [
+						{
+							"include": "text.html.markdown"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:xml)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.xml",
+					"patterns": [
+						{
+							"include": "text.xml"
+						}
+					]
+				},
+				{
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+((?:[A-Za-z0-9_]*_)?(?i:xsl)(?:_[A-Za-z0-9_]*)?)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"contentName": "string.unquoted.heredoc.jai meta.embedded.block.xsl",
+					"patterns": [
+						{
+							"include": "text.xml.xsl"
+						}
+					]
+				},
+				{
+					"name": "string.unquoted.heredoc.jai",
+					"begin": "(#string)((?:,(?:[A-Za-z_][A-Za-z0-9_]*|\\\\%))*)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])",
+					"end": "^[ \\t]*(\\3)(?![A-Za-z0-9_])",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.string.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						},
+						"3": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					},
+					"endCaptures": {
+						"1": {
+							"name": "keyword.control.heredoc-token.jai"
+						}
+					}
+				}
+			]
+		},
+		"asm": {
+			"begin": "(#asm)((?:,[A-Za-z_][A-Za-z0-9_]*)*)\\b((?:[ \\t]*,?[ \\t]*[A-Za-z_][A-Za-z0-9_]*)*)[ \\t]*(\\{)",
+			"end": "\\}",
+			"beginCaptures": {
+				"1": {
+					"name": "keyword.control.directive.asm.jai"
+				},
+				"2": {
+					"name": "keyword.control.directive.modifier.jai"
+				},
+				"3": {
+					"patterns": [
+						{
+							"match": ",",
+							"name": "punctuation.separator.comma.jai"
+						},
+						{
+							"match": "\\w+",
+							"name": "support.constant.asm-feature.jai"
+						}
+					]
+				},
+				"4": {
+					"name": "punctuation.section.braces.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.braces.end.jai"
+				}
+			},
+			"contentName": "meta.embedded.block.asm.jai",
+			"patterns": [
+				{
+					"include": "#comments"
+				},
+				{
+					"match": "===",
+					"name": "keyword.operator.pin.jai"
+				},
+				{
+					"include": "source.asm.x86_64"
+				},
+				{
+					"include": "#numbers"
+				}
+			]
+		},
+		"char-literal": {
+			"match": "(#char)[ \\t]*((\")((?:[^\"\\\\]|\\\\.)*)(\"))",
+			"captures": {
+				"1": {
+					"name": "keyword.control.directive.jai"
+				},
+				"2": {
+					"name": "constant.character.jai"
+				},
+				"3": {
+					"name": "punctuation.definition.string.begin.jai"
+				},
+				"4": {
+					"name": "constant.character.jai",
+					"patterns": [
+						{
+							"include": "#string-escapes"
+						}
+					]
+				},
+				"5": {
+					"name": "punctuation.definition.string.end.jai"
+				}
+			}
+		},
+		"strings": {
+			"name": "string.quoted.double.jai",
+			"begin": "\"",
+			"end": "(\")|$",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.definition.string.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"1": {
+					"name": "punctuation.definition.string.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#string-escapes"
+				},
+				{
+					"match": "%%",
+					"name": "constant.character.escape.jai"
+				},
+				{
+					"match": "%[0-9]*",
+					"name": "constant.other.placeholder.jai"
+				}
+			]
+		},
+		"string-escapes": {
+			"name": "constant.character.escape.jai",
+			"match": "\\\\(?:x[0-9a-fA-F]{2}|d[0-9]{1,3}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)"
+		},
+		"notes": {
+			"name": "entity.name.function.decorator.jai",
+			"match": "(@)(?:\"(?:[^\"\\\\]|\\\\.)*\"?|[A-Za-z_][^\\s;]*)",
+			"captures": {
+				"1": {
+					"name": "punctuation.definition.decorator.jai"
+				}
+			}
+		},
+		"directives": {
+			"patterns": [
+				{
+					"begin": "(#type)((?:,[A-Za-z_][A-Za-z0-9_]*)*)\\b",
+					"end": "(?=[;,)\\]}=]|$)",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.directive.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#type-content"
+						}
+					]
+				},
+				{
+					"match": "(#(?:import|load))((?:,[A-Za-z_][A-Za-z0-9_]*)*)\\b",
+					"captures": {
+						"1": {
+							"name": "keyword.control.directive.import.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						}
+					}
+				},
+				{
+					"match": "#(?:if|ifx)\\b",
+					"name": "keyword.control.directive.conditional.jai"
+				},
+				{
+					"match": "(#(?:foreign|elsewhere))\\b(?:[ \\t]+([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?",
+					"captures": {
+						"1": {
+							"name": "keyword.control.directive.jai"
+						},
+						"2": {
+							"name": "entity.name.namespace.jai"
+						}
+					}
+				},
+				{
+					"match": "#Context\\b",
+					"name": "support.type.builtin.jai"
+				},
+				{
+					"match": "(#[A-Za-z_][A-Za-z0-9_]*)((?:,[A-Za-z_][A-Za-z0-9_]*)*)",
+					"captures": {
+						"1": {
+							"name": "keyword.control.directive.jai"
+						},
+						"2": {
+							"name": "keyword.control.directive.modifier.jai"
+						}
+					}
+				}
+			]
+		},
+		"numbers": {
+			"patterns": [
+				{
+					"match": "\\b0[xX][0-9a-fA-F_]+",
+					"name": "constant.numeric.hex.jai"
+				},
+				{
+					"match": "\\b0[hH][0-9a-fA-F_]+",
+					"name": "constant.numeric.float.hex.jai"
+				},
+				{
+					"match": "\\b0[bB][01_]+",
+					"name": "constant.numeric.binary.jai"
+				},
+				{
+					"match": "\\b[0-9][0-9_]*\\.(?!\\.)[0-9_]*(?:[eE][+-]?[0-9_]+)?",
+					"name": "constant.numeric.float.jai"
+				},
+				{
+					"match": "(?<![A-Za-z0-9_.)\\]])\\.[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?",
+					"name": "constant.numeric.float.jai"
+				},
+				{
+					"match": "\\b[0-9][0-9_]*",
+					"name": "constant.numeric.integer.jai"
+				}
+			]
+		},
+		"literals": {
+			"patterns": [
+				{
+					"name": "meta.struct-literal.jai",
+					"begin": "(?:(?<![A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?(\\.)(\\{)",
+					"end": "\\}",
+					"beginCaptures": {
+						"1": {
+							"patterns": [
+								{
+									"include": "#primitive-types"
+								},
+								{
+									"include": "#type-name"
+								}
+							]
+						},
+						"2": {
+							"name": "punctuation.accessor.jai"
+						},
+						"3": {
+							"name": "punctuation.section.braces.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.braces.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#named-arguments"
+						},
+						{
+							"include": "$self"
+						}
+					]
+				},
+				{
+					"name": "meta.array-literal.jai",
+					"begin": "(?:(?<![A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?(\\.)(\\[)",
+					"end": "\\]",
+					"beginCaptures": {
+						"1": {
+							"patterns": [
+								{
+									"include": "#primitive-types"
+								},
+								{
+									"include": "#type-name"
+								}
+							]
+						},
+						"2": {
+							"name": "punctuation.accessor.jai"
+						},
+						"3": {
+							"name": "punctuation.section.brackets.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.brackets.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "$self"
+						}
+					]
+				}
+			]
+		},
+		"declarations": {
+			"patterns": [
+				{
+					"match": "\\b(operator)[ \\t]*(\\*\\[\\]|\\[\\]=?|<<<=|>>>=|<<=|>>=|&&=|\\|\\|=|<<<|>>>|<<|>>|&&|\\|\\||==|!=|<=|>=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|[-+*/%<>!&|^~])[ \\t]*(?=:[ \\t]*:)",
+					"captures": {
+						"1": {
+							"name": "keyword.other.operator.jai"
+						},
+						"2": {
+							"name": "entity.name.function.operator.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(:[ \\t]*:)(?=[ \\t]*(?:(?:inline|no_inline)[ \\t]+)?\\((?=[ \\t]*\\)|[ \\t]*$|[ \\t]*(?:(?:using\\b(?:[ \\t]*,[ \\t]*[A-Za-z_]\\w*(?:\\([^)]*\\))?)*|#as|#discard)[ \\t]+)*(?:\\$\\$?)?`?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*[ \\t]*:(?![ \\t]*:))|[ \\t]*#bake_(?:arguments|constants)\\b)",
+					"captures": {
+						"1": {
+							"name": "entity.name.function.jai"
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(:[ \\t]*:)(?=[ \\t]*(?:struct|union)\\b)",
+					"captures": {
+						"1": {
+							"name": "entity.name.type.struct.jai"
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(:[ \\t]*:)(?=[ \\t]*(?:enum|enum_flags)\\b)",
+					"captures": {
+						"1": {
+							"name": "entity.name.type.enum.jai"
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(:[ \\t]*:)(?=[ \\t]*(?:#type|interface)\\b)",
+					"captures": {
+						"1": {
+							"name": "entity.name.type.jai"
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(:[ \\t]*:)(?=[ \\t]*#(?:import|library|system_library|foreign_library|foreign_system_library)\\b)",
+					"captures": {
+						"1": {
+							"name": "entity.name.namespace.jai"
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?=[ \\t]*:(?![ \\t]*[:=])[^;=,:(){}\"]+:(?![ \\t]*[:=]))",
+					"captures": {
+						"1": {
+							"name": "variable.other.constant.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*(?:[ \\t]*,[ \\t]*[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)*)[ \\t]*(:[ \\t]*:)",
+					"captures": {
+						"1": {
+							"patterns": [
+								{
+									"match": ",",
+									"name": "punctuation.separator.comma.jai"
+								},
+								{
+									"match": "[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*",
+									"name": "variable.other.constant.jai"
+								}
+							]
+						},
+						"2": {
+							"name": "punctuation.separator.declaration.jai"
+						}
+					}
+				}
+			]
+		},
+		"keywords": {
+			"patterns": [
+				{
+					"match": "\\b(for)\\b((?:[ \\t]*(?:<(?!=)|\\*(?!=)))*)(?:[ \\t]*(:)[ \\t]*([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?(?:[ \\t]*(`?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?:[ \\t]*(,)[ \\t]*(`?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?[ \\t]*(:)(?![ \\t]*[:=]))?",
+					"captures": {
+						"1": {
+							"name": "keyword.control.loop.jai"
+						},
+						"2": {
+							"name": "keyword.operator.jai"
+						},
+						"3": {
+							"name": "punctuation.separator.colon.jai"
+						},
+						"4": {
+							"name": "entity.name.function.jai"
+						},
+						"5": {
+							"patterns": [
+								{
+									"include": "#keywords"
+								},
+								{
+									"include": "#identifiers"
+								}
+							]
+						},
+						"6": {
+							"name": "punctuation.separator.comma.jai"
+						},
+						"7": {
+							"patterns": [
+								{
+									"include": "#keywords"
+								},
+								{
+									"include": "#identifiers"
+								}
+							]
+						},
+						"8": {
+							"name": "punctuation.separator.colon.jai"
+						}
+					}
+				},
+				{
+					"match": "\\b(break|continue)\\b(?:[ \\t]+(?!(?:if|ifx|then|else|case|for|while|break|continue|remove|return|defer|using|struct|union|enum|enum_flags|interface|inline|no_inline|cast|xx|auto_cast|push_context|operator|true|false|null)\\b)([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*))?",
+					"captures": {
+						"1": {
+							"name": "keyword.control.flow.jai"
+						},
+						"2": {
+							"name": "entity.name.label.jai"
+						}
+					}
+				},
+				{
+					"name": "meta.cast.jai",
+					"begin": "\\b(cast)((?:,[A-Za-z_][A-Za-z0-9_]*)*)[ \\t]*(\\()",
+					"end": "\\)",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.operator.cast.jai"
+						},
+						"2": {
+							"name": "keyword.other.modifier.jai"
+						},
+						"3": {
+							"name": "punctuation.section.parens.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"begin": "\\G",
+							"end": "(?=[,)])",
+							"patterns": [
+								{
+									"include": "#type-content"
+								}
+							]
+						},
+						{
+							"include": "$self"
+						}
+					]
+				},
+				{
+					"match": "\\b(cast|xx|auto_cast)\\b((?:,[A-Za-z_][A-Za-z0-9_]*)*)",
+					"captures": {
+						"1": {
+							"name": "keyword.operator.cast.jai"
+						},
+						"2": {
+							"name": "keyword.other.modifier.jai"
+						}
+					}
+				},
+				{
+					"begin": "\\b(struct|union)\\b",
+					"end": "(?<=\\})|(?=[;,)\\]])",
+					"beginCaptures": {
+						"1": {
+							"name": "storage.type.struct.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#comments"
+						},
+						{
+							"include": "#notes"
+						},
+						{
+							"name": "meta.block.jai",
+							"begin": "\\{",
+							"end": "\\}",
+							"beginCaptures": {
+								"0": {
+									"name": "punctuation.section.braces.begin.jai"
+								}
+							},
+							"endCaptures": {
+								"0": {
+									"name": "punctuation.section.braces.end.jai"
+								}
+							},
+							"patterns": [
+								{
+									"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*(?:[ \\t]*,[ \\t]*[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)*)(?=[ \\t]*:(?![ \\t]*:))",
+									"captures": {
+										"1": {
+											"patterns": [
+												{
+													"match": ",",
+													"name": "punctuation.separator.comma.jai"
+												},
+												{
+													"match": "[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*",
+													"name": "variable.other.property.jai"
+												}
+											]
+										}
+									}
+								},
+								{
+									"include": "$self"
+								}
+							]
+						},
+						{
+							"include": "#type-content"
+						}
+					]
+				},
+				{
+					"begin": "\\b(enum_flags|enum)\\b",
+					"end": "(?<=\\})|(?=[;,)\\]])",
+					"beginCaptures": {
+						"1": {
+							"name": "storage.type.enum.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#comments"
+						},
+						{
+							"include": "#notes"
+						},
+						{
+							"name": "meta.block.jai",
+							"begin": "\\{",
+							"end": "\\}",
+							"beginCaptures": {
+								"0": {
+									"name": "punctuation.section.braces.begin.jai"
+								}
+							},
+							"endCaptures": {
+								"0": {
+									"name": "punctuation.section.braces.end.jai"
+								}
+							},
+							"patterns": [
+								{
+									"match": "(?:^|(?<=[;{]))[ \\t]*([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?=[ \\t]*(?:;|:[ \\t]*:|,|\\}|//|/\\*|$))",
+									"captures": {
+										"1": {
+											"name": "variable.other.enummember.jai"
+										}
+									}
+								},
+								{
+									"include": "$self"
+								}
+							]
+						},
+						{
+							"include": "#type-content"
+						}
+					]
+				},
+				{
+					"match": "\\b(using)\\b((?:[ \\t]*,[ \\t]*(?:except|only|map))*)",
+					"captures": {
+						"1": {
+							"name": "keyword.other.using.jai"
+						},
+						"2": {
+							"patterns": [
+								{
+									"match": ",",
+									"name": "punctuation.separator.comma.jai"
+								},
+								{
+									"match": "\\w+",
+									"name": "keyword.other.modifier.jai"
+								}
+							]
+						}
+					}
+				},
+				{
+					"match": "(\\x60)?\\b(push_context)\\b((?:,[A-Za-z_][A-Za-z0-9_]*)*)",
+					"captures": {
+						"1": {
+							"name": "keyword.operator.backtick.jai"
+						},
+						"2": {
+							"name": "keyword.control.context.jai"
+						},
+						"3": {
+							"name": "keyword.other.modifier.jai"
+						}
+					}
+				},
+				{
+					"match": "(\\x60)?\\b(return)\\b((?:,[A-Za-z_][A-Za-z0-9_]*)*)",
+					"captures": {
+						"1": {
+							"name": "keyword.operator.backtick.jai"
+						},
+						"2": {
+							"name": "keyword.control.flow.jai"
+						},
+						"3": {
+							"name": "keyword.other.modifier.jai"
+						}
+					}
+				},
+				{
+					"match": "(\\x60)?\\b(defer)\\b((?:,[A-Za-z_][A-Za-z0-9_]*)*)",
+					"captures": {
+						"1": {
+							"name": "keyword.operator.backtick.jai"
+						},
+						"2": {
+							"name": "keyword.control.defer.jai"
+						},
+						"3": {
+							"name": "keyword.other.modifier.jai"
+						}
+					}
+				},
+				{
+					"match": "\\b(?:if|ifx|then|else|case)\\b",
+					"name": "keyword.control.conditional.jai"
+				},
+				{
+					"match": "\\b(?:while|for)\\b",
+					"name": "keyword.control.loop.jai"
+				},
+				{
+					"match": "\\b(?:remove)\\b",
+					"name": "keyword.control.flow.jai"
+				},
+				{
+					"match": "\\b(?:inline|no_inline)\\b",
+					"name": "storage.modifier.inline.jai"
+				},
+				{
+					"match": "\\binterface\\b",
+					"name": "storage.modifier.interface.jai"
+				},
+				{
+					"match": "\\boperator\\b",
+					"name": "keyword.other.operator.jai"
+				},
+				{
+					"match": "\\btrue\\b",
+					"name": "constant.language.boolean.true.jai"
+				},
+				{
+					"match": "\\bfalse\\b",
+					"name": "constant.language.boolean.false.jai"
+				},
+				{
+					"match": "\\bnull\\b",
+					"name": "constant.language.null.jai"
+				},
+				{
+					"match": "\\b(?:it|it_index|context|temp)\\b",
+					"name": "variable.language.jai"
+				},
+				{
+					"match": "`",
+					"name": "keyword.operator.backtick.jai"
+				}
+			]
+		},
+		"lambda-parameters": {
+			"patterns": [
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?=[ \\t]*=>)",
+					"captures": {
+						"1": {
+							"name": "variable.parameter.jai"
+						}
+					}
+				},
+				{
+					"begin": "\\((?=[ \\t]*(?:[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*[ \\t]*(?:,[ \\t]*[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*[ \\t]*)*)?\\)[ \\t]*=>)",
+					"end": "\\)",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"match": "[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*",
+							"name": "variable.parameter.jai"
+						},
+						{
+							"include": "#punctuation"
+						}
+					]
+				}
+			]
+		},
+		"parameter-list": {
+			"name": "meta.parameters.jai",
+			"begin": "\\((?=[ \\t]*\\)|[ \\t]*$|[ \\t]*(?:(?:using\\b(?:[ \\t]*,[ \\t]*[A-Za-z_]\\w*(?:\\([^)]*\\))?)*|#as|#discard)[ \\t]+)*(?:\\$\\$?)?`?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*[ \\t]*:(?![ \\t]*:))",
+			"end": "\\)",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.parens.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.parens.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#comments"
+				},
+				{
+					"match": "(?<![A-Za-z0-9_$.])(\\$\\$?)?(`?[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?=[ \\t]*:(?![ \\t]*:))",
+					"captures": {
+						"1": {
+							"name": "keyword.operator.polymorphic.jai"
+						},
+						"2": {
+							"name": "variable.parameter.jai"
+						}
+					}
+				},
+				{
+					"include": "$self"
+				}
+			]
+		},
+		"prefix-dereference": {
+			"match": "\\(\\.\\*\\)",
+			"name": "keyword.operator.dereference.jai"
+		},
+		"parens": {
+			"begin": "\\(",
+			"end": "\\)",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.parens.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.parens.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "$self"
+				}
+			]
+		},
+		"calls": {
+			"name": "meta.function-call.jai",
+			"begin": "(?<![A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(\\()",
+			"end": "\\)",
+			"beginCaptures": {
+				"1": {
+					"name": "entity.name.function.jai"
+				},
+				"2": {
+					"name": "punctuation.section.parens.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.parens.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#named-arguments"
+				},
+				{
+					"include": "$self"
+				}
+			]
+		},
+		"named-arguments": {
+			"match": "(?:^|(?<=[({,]))[ \\t]*([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)[ \\t]*(=)(?![=>])",
+			"captures": {
+				"1": {
+					"name": "variable.other.property.jai"
+				},
+				"2": {
+					"name": "keyword.operator.assignment.jai"
+				}
+			}
+		},
+		"member-access": {
+			"patterns": [
+				{
+					"begin": "(\\.)(\\()",
+					"end": "\\)",
+					"beginCaptures": {
+						"1": {
+							"name": "punctuation.accessor.jai"
+						},
+						"2": {
+							"name": "punctuation.section.parens.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#type-content"
+						}
+					]
+				},
+				{
+					"match": "\\.\\*",
+					"name": "keyword.operator.dereference.jai"
+				},
+				{
+					"match": "(?<=[A-Za-z0-9_)\\]\"*])(\\.)([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?![ \\t]*\\()",
+					"captures": {
+						"1": {
+							"name": "punctuation.accessor.jai"
+						},
+						"2": {
+							"name": "variable.other.property.jai"
+						}
+					}
+				},
+				{
+					"match": "(?<![A-Za-z0-9_)\\]\"*.])(\\.)([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?![ \\t]*\\()",
+					"captures": {
+						"1": {
+							"name": "punctuation.accessor.jai"
+						},
+						"2": {
+							"name": "variable.other.enummember.jai"
+						}
+					}
+				}
+			]
+		},
+		"type-annotation": {
+			"begin": ":(?![ \\t]*[:=])",
+			"end": "(:)|(?=[,;=)\\]{}]|$)",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.separator.colon.jai"
+				}
+			},
+			"endCaptures": {
+				"1": {
+					"name": "punctuation.separator.declaration.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#type-content"
+				}
+			]
+		},
+		"return-types": {
+			"begin": "->",
+			"end": "(?=[{};=)\\]]|#(?!type\\b|Context\\b|run\\b|code\\b|this\\b|must\\b)[A-Za-z_]|$)",
+			"beginCaptures": {
+				"0": {
+					"name": "keyword.operator.arrow.jai"
+				}
+			},
+			"patterns": [
+				{
+					"match": "(?<![A-Za-z0-9_$.])([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?=[ \\t]*:(?![ \\t]*:))",
+					"captures": {
+						"1": {
+							"name": "variable.parameter.jai"
+						}
+					}
+				},
+				{
+					"include": "#type-content"
+				},
+				{
+					"include": "#punctuation"
+				}
+			]
+		},
+		"type-content": {
+			"patterns": [
+				{
+					"include": "#comments"
+				},
+				{
+					"include": "#strings"
+				},
+				{
+					"include": "#notes"
+				},
+				{
+					"include": "#directives"
+				},
+				{
+					"include": "#numbers"
+				},
+				{
+					"include": "#keywords"
+				},
+				{
+					"include": "#polymorphic"
+				},
+				{
+					"include": "#parameter-list"
+				},
+				{
+					"include": "#prefix-dereference"
+				},
+				{
+					"begin": "\\(",
+					"end": "\\)",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.begin.jai"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.section.parens.end.jai"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#type-content"
+						},
+						{
+							"include": "#punctuation"
+						}
+					]
+				},
+				{
+					"include": "#return-types"
+				},
+				{
+					"include": "#brackets"
+				},
+				{
+					"match": "\\*",
+					"name": "keyword.operator.pointer.jai"
+				},
+				{
+					"match": "\\.\\.",
+					"name": "keyword.operator.range.jai"
+				},
+				{
+					"include": "#primitive-types"
+				},
+				{
+					"match": "\\.",
+					"name": "punctuation.accessor.jai"
+				},
+				{
+					"include": "#operators"
+				},
+				{
+					"include": "#type-name"
+				}
+			]
+		},
+		"type-name": {
+			"match": "(?<![A-Za-z0-9_$])[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*",
+			"name": "entity.name.type.jai"
+		},
+		"primitive-types": {
+			"match": "\\b(?:int|s8|s16|s32|s64|u8|u16|u32|u64|float|float32|float64|bool|string|void|Any|Type|Code|Scope)\\b",
+			"name": "support.type.primitive.jai"
+		},
+		"polymorphic": {
+			"match": "(\\$\\$?)([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)(?:[ \\t]*(/)[ \\t]*(?:(interface)\\b[ \\t]*)?([A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*(?:\\.[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*)*)?)?",
+			"captures": {
+				"1": {
+					"name": "keyword.operator.polymorphic.jai"
+				},
+				"2": {
+					"name": "entity.name.type.parameter.jai"
+				},
+				"3": {
+					"name": "keyword.operator.jai"
+				},
+				"4": {
+					"name": "storage.modifier.interface.jai"
+				},
+				"5": {
+					"patterns": [
+						{
+							"include": "#primitive-types"
+						},
+						{
+							"include": "#type-name"
+						}
+					]
+				}
+			}
+		},
+		"operators": {
+			"patterns": [
+				{
+					"match": "---",
+					"name": "constant.language.uninitialized.jai"
+				},
+				{
+					"match": ":[ \\t]*[:=]",
+					"name": "punctuation.separator.declaration.jai"
+				},
+				{
+					"match": "<<<=|>>>=|<<=|>>=|&&=|\\|\\|=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=",
+					"name": "keyword.operator.assignment.compound.jai"
+				},
+				{
+					"match": "<<<|>>>|<<|>>",
+					"name": "keyword.operator.bitwise.shift.jai"
+				},
+				{
+					"match": "==|!=|<=|>=|<|>",
+					"name": "keyword.operator.comparison.jai"
+				},
+				{
+					"match": "&&|\\|\\||!",
+					"name": "keyword.operator.logical.jai"
+				},
+				{
+					"match": "->",
+					"name": "keyword.operator.arrow.jai"
+				},
+				{
+					"match": "=>",
+					"name": "storage.type.function.arrow.jai"
+				},
+				{
+					"match": "=",
+					"name": "keyword.operator.assignment.jai"
+				},
+				{
+					"match": "\\.\\.",
+					"name": "keyword.operator.range.jai"
+				},
+				{
+					"match": "[&|^~]",
+					"name": "keyword.operator.bitwise.jai"
+				},
+				{
+					"match": "[-+*/%]",
+					"name": "keyword.operator.arithmetic.jai"
+				},
+				{
+					"match": "\\$\\$?",
+					"name": "keyword.operator.polymorphic.jai"
+				}
+			]
+		},
+		"brackets": {
+			"begin": "\\[",
+			"end": "\\]",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.brackets.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.brackets.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "$self"
+				}
+			]
+		},
+		"braces": {
+			"name": "meta.block.jai",
+			"begin": "\\{",
+			"end": "\\}",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.braces.begin.jai"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.braces.end.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "$self"
+				}
+			]
+		},
+		"punctuation": {
+			"patterns": [
+				{
+					"match": ",,",
+					"name": "punctuation.separator.context.jai"
+				},
+				{
+					"match": ",",
+					"name": "punctuation.separator.comma.jai"
+				},
+				{
+					"match": ";",
+					"name": "punctuation.terminator.statement.jai"
+				},
+				{
+					"match": ":",
+					"name": "punctuation.separator.colon.jai"
+				},
+				{
+					"match": "\\.",
+					"name": "punctuation.accessor.jai"
+				}
+			]
+		},
+		"identifiers": {
+			"patterns": [
+				{
+					"include": "#primitive-types"
+				},
+				{
+					"match": "\\b[A-Z][A-Z0-9_]+\\b",
+					"name": "variable.other.constant.jai"
+				},
+				{
+					"match": "[A-Za-z_][A-Za-z0-9_]*(?:\\\\[ \\t]*[A-Za-z0-9_]+)*",
+					"name": "variable.other.readwrite.jai"
+				}
+			]
+		}
+	}
+}

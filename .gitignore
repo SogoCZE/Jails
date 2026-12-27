@@ -1,4 +1,4 @@
-# vscode_extension
+# editors/vscode_extension
 node_modules/
 out/
 *.vsix
@@ -20,6 +20,14 @@ bin/
 
 # Linux
 *.so
+
+# Tests
+tests/.tmp/
+
+# editors/zed_extension
+editors/zed_extension/target/
+editors/zed_extension/extension.wasm
+editors/zed_extension/grammars/
 
 # Notes for future self
 last.md
