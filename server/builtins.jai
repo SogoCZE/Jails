@@ -29,7 +29,7 @@ float64 :: float64;
 float :: float32;
 // Boolean value: true or false.
 bool :: bool;
-// The empty type (procedures that return nothing).
+// The empty type.
 void :: void;
 // A view into bytes. Strings are not zero terminated.
 string :: string;
