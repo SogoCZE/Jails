@@ -89,3 +89,23 @@ vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("jai-commentstring", { clear = true }),
 })
 ```
+
+## Compiling (optional)
+
+To compile with `:make` and get the compiler errors in the quickfix list:
+
+```lua
+local function configure_jai(entry_point)
+  -- Use jai-linux or jai-macos if that is the name of the compiler in your PATH.
+  vim.o.makeprg = "jai -no_color -quiet " .. entry_point
+  vim.o.errorformat = "%f:%l\\,%c: Error: %m,%f:%l\\,%c: %m,%m (%f:%l)"
+end
+
+if vim.fn.filereadable("first.jai") == 1 then
+  configure_jai("first.jai")
+elseif vim.fn.filereadable("build.jai") == 1 then
+  configure_jai("build.jai")
+end
+```
+
+`first.jai` and `build.jai` are looked up on Neovim start in its running directory, so start Neovim from the root of your project.
