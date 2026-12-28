@@ -66,6 +66,7 @@ TESTS :: Test.[
     {"layout", test_layout},
     {"recursive_code", test_recursive_code},
     {"inferred_types", test_inferred_types},
+    {"procedure_signatures", test_procedure_signatures},
     {"constant_chain", test_constant_chain},
     {"enum_chain", test_enum_chain},
     {"compiled_branches", test_compiled_branches},

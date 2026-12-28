@@ -2870,15 +2870,14 @@ pattern_matches :: (pattern: *Node, actual: *Ty, env: *Poly_Env) -> bool {
 
             expected := cast(*Procedure) pattern;
 
-            expected_params := procedure_parameters(expected);
-            given_params := procedure_parameters(given);
-            for expected_params {
-                if it_index >= given_params.count {
+            for expected.arguments {
+                if it_index >= given.arguments.count {
                     break;
                 }
 
-                if it.type_inst && contains_polymorphic(it.type_inst) {
-                    pattern_matches(it.type_inst, parameter_type(given_params[it_index], actual.env), env);
+                param := unwrap_declaration(it);
+                if param && param.type_inst && contains_polymorphic(param.type_inst) {
+                    pattern_matches(param.type_inst, argument_type_of(given.arguments[it_index], actual.env), env);
                 }
             }
 
@@ -2895,7 +2894,7 @@ pattern_matches :: (pattern: *Node, actual: *Ty, env: *Poly_Env) -> bool {
                 pattern_matches(expression, return_type_of(given.returns, it_index, actual.env), env);
             }
 
-            return true;
+            return same_signature(expected, env, given, actual.env);
 
         case .IDENTIFIER;
             expected := eval_type(pattern, env);
@@ -3181,19 +3180,28 @@ call_value_for_callee :: (callee: Eval, call: *Procedure_Call, index: int, env: 
         call_env.parent = callee.ty.env;
     }
 
-    if index >= proc.returns.count {
-        return value_of(ty_void);
-    }
-
     constant, found := macro_constant_value(proc, call, call_env, env);
-    if found {
+    if found && index == 0 {
         return constant;
     }
 
     return value_of(return_type_of(proc.returns, index, call_env));
 }
 
+argument_type_of :: (argument: *Node, env: *Poly_Env = null) -> *Ty {
+    param := unwrap_declaration(argument);
+    if param {
+        return type_of_declaration(param, env).ty;
+    }
+
+    return eval_type(argument, env);
+}
+
 return_type_of :: (returns: []*Return_Value, index: int, env: *Poly_Env = null) -> *Ty {
+    if returns.count == 0 && index == 0 {
+        return ty_void;
+    }
+
     if index < 0 || index >= returns.count || !returns[index] {
         return null;
     }

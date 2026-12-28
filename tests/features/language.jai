@@ -1364,6 +1364,133 @@ JAI);
     expect_hover("#type of #type doesn't rename the first one", at(path, "|first_callback"), "first_callback: Callback");
 }
 
+test_procedure_signatures :: () {
+    workspace := temporary_workspace("procedure_signatures");
+    path := write_file(workspace, "main.jai", #string JAI
+nothing :: () {}
+empty :: () -> void {}
+number :: () -> int { return 1; }
+nested :: () -> (() -> void) { return empty; }
+
+exact :: (p: () -> void) -> string { return ""; }
+exact :: (p: ()) -> u8 { return 1; }
+
+pointer :: (p: *() -> void) -> string { return ""; }
+pointer :: (p: *()) -> u8 { return 1; }
+
+generic :: (p: () -> $R) -> string { return ""; }
+generic :: (p: $T) -> u8 { return 1; }
+
+deep :: (p: () -> (())) -> u8 { return 1; }
+deep :: (p: () -> (() -> void)) -> string { return ""; }
+
+overloaded :: (value: int) -> int { return 1; }
+overloaded :: (value: string) -> string { return ""; }
+takes_overloaded :: (value: int, p: (string) -> string) -> string { return ""; }
+takes_overloaded :: (value: string, p: (string) -> string) -> u8 { return 1; }
+
+result_of :: (p: () -> $R) -> R { result: R; return result; }
+twice :: (value: $T) -> T { return value; }
+takes_int :: (p: (int) -> string) -> string { return ""; }
+takes_int :: (p: (int) -> int) -> u8 { return 1; }
+
+of_string :: (value: string) -> int { return 1; }
+by_type :: (p: (int) -> int) -> u8 { return 1; }
+by_type :: (p: (string) -> int) -> string { return ""; }
+
+with_default :: (a: int, b := 1) {}
+commented :: (a: int, // first
+    /* second */ b: int) {}
+by_count :: (p: (int)) -> u8 { return 1; }
+by_count :: (p: (int, int)) -> string { return ""; }
+
+many :: (values: ..int) {}
+by_varargs :: (p: (string)) -> u8 { return 1; }
+by_varargs :: (p: ([] int)) -> string { return ""; }
+
+used :: (using vector: Vector) {}
+by_using :: (p: (int)) -> u8 { return 1; }
+by_using :: (p: (Vector)) -> string { return ""; }
+
+pair :: (a: int, b: bool) -> int { return 1; }
+second_of :: (p: (int, k: $K) -> int) -> K { k: K; return k; }
+element_of :: (p: (values: [] $T)) -> T { value: T; return value; }
+
+First :: #type () -> (First, First);
+Second :: #type () -> (Second, Second);
+recursive :: (p: First) -> u8 { return 1; }
+
+Vector :: struct { x: int; }
+operator + :: (a: Vector, b: Vector) {}
+
+main :: () {
+    from_nothing := exact(nothing);
+    from_empty := exact(empty);
+    from_literal := exact(() {});
+    from_void_literal := exact(() -> void {});
+
+    plain: ();
+    with_void: () -> void;
+    from_plain_pointer := pointer(*plain);
+    from_void_pointer := pointer(*with_void);
+
+    from_generic := generic(nothing);
+    from_generic_literal := generic(() {});
+    from_nested := deep(nested);
+    from_overloaded := takes_overloaded("", overloaded);
+    from_result := result_of(number);
+
+    from_string := by_type(of_string);
+    from_string_literal := by_type((value: string) -> int { return 1; });
+    from_default := by_count(with_default);
+    from_commented := by_count(commented);
+    from_varargs := by_varargs(many);
+    from_using := by_using(used);
+    from_second := second_of(pair);
+    from_element := element_of(many);
+
+    second: Second;
+    from_recursive := recursive(second);
+
+    a, b: Vector;
+    summed := a + b;
+    called := nothing();
+    one, too_many := number();
+}
+JAI);
+
+    if !start_server(workspace, WITHOUT_COMPILER) {
+        return;
+    }
+
+    open_document(server, path);
+
+    expect_hover("procedure that returns nothing", at(path, "|from_nothing"), "from_nothing: u8");
+    expect_hover("procedure that returns void", at(path, "|from_empty"), "from_empty: string");
+    expect_hover("literal that returns nothing", at(path, "|from_literal"), "from_literal: u8");
+    expect_hover("literal that returns void", at(path, "|from_void_literal"), "from_void_literal: string");
+    expect_hover("pointer to a procedure that returns nothing", at(path, "|from_plain_pointer"), "from_plain_pointer: u8");
+    expect_hover("pointer to a procedure that returns void", at(path, "|from_void_pointer"), "from_void_pointer: string");
+    expect_hover("-> $R needs a return value", at(path, "|from_generic :="), "from_generic: u8");
+    expect_hover("-> $R needs a return value of a literal", at(path, "|from_generic_literal"), "from_generic_literal: u8");
+    expect_hover("procedure that returns a procedure", at(path, "|from_nested"), "from_nested: string");
+    expect_hover("overloaded procedure as an argument", at(path, "|from_overloaded"), "from_overloaded: u8");
+    expect_definition("overloaded procedure doesn't reject the overload", at(path, "|takes_overloaded(\"\""), at(path, "|takes_overloaded :: (value: string"));
+    expect_hover("-> $R is bound from the argument", at(path, "|from_result"), "from_result: int");
+    expect_hover("procedure by the type of its parameter", at(path, "|from_string :="), "from_string: string");
+    expect_hover("literal by the type of its parameter", at(path, "|from_string_literal"), "from_string_literal: string");
+    expect_hover("parameter with a default counts", at(path, "|from_default"), "from_default: string");
+    expect_hover("comments between parameters don't count", at(path, "|from_commented"), "from_commented: string");
+    expect_hover("varargs parameter is a view", at(path, "|from_varargs"), "from_varargs: string");
+    expect_hover("using parameter", at(path, "|from_using"), "from_using: string");
+    expect_hover("$K after a parameter without a name", at(path, "|from_second"), "from_second: bool");
+    expect_hover("[] $T is bound from varargs", at(path, "|from_element"), "from_element: int");
+    expect_hover("procedure types that return themselves", at(path, "|from_recursive"), "from_recursive: u8");
+    expect_hover("operator that returns nothing", at(path, "|summed"), "summed: void");
+    expect_hover("call that returns nothing", at(path, "|called"), "called: void");
+    expect_hover("more names than return values", at(path, "|too_many"), "too_many", "!void");
+}
+
 // Every constant uses the previous one twice, without a cache it never ends.
 test_constant_chain :: () {
     workspace := temporary_workspace("constant_chain");

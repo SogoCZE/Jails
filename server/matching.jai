@@ -142,7 +142,7 @@ argument_cost :: (wanted: *Ty, given: Eval, node: *Node = null) -> ok: bool, Mat
             return actual.kind == .STRING && wanted.size == 1 && !wanted.signed && is_string_literal(node, 1), cost;
 
         case .PROCEDURE;
-            return actual.kind == .PROCEDURE || actual.kind == .NULL, cost;
+            return actual.kind == .NULL || same_type(wanted, actual), cost;
 
         case .SCOPE;
             return actual.kind == .SCOPE || actual.kind == .NULL, cost;
@@ -344,6 +344,44 @@ same_type :: (left: *Ty, right: *Ty) -> bool {
 
         case .ENUM;
             return left.node == right.node;
+
+        case .PROCEDURE;
+            return same_signature(procedure_of_type(left), left.env, procedure_of_type(right), right.env);
+    }
+
+    return true;
+}
+
+same_signature :: (left: *Procedure, left_env: *Poly_Env, right: *Procedure, right_env: *Poly_Env) -> bool {
+    if !left || !right {
+        return true;
+    }
+
+    if left.returns.count != right.returns.count || left.arguments.count != right.arguments.count {
+        return false;
+    }
+
+    entry, ok := enter_guarded(*context.server.scope_in_progress, cast(*Node) left, false);
+    if !ok {
+        return true;
+    }
+
+    defer leave_guarded(*context.server.scope_in_progress, cast(*Node) left, entry);
+
+    for left.arguments {
+        left_type := argument_type_of(it, left_env);
+        right_type := argument_type_of(right.arguments[it_index], right_env);
+        if !same_binding(type_value(left_type), type_value(right_type)) {
+            return false;
+        }
+    }
+
+    for left.returns {
+        left_type := return_type_of(left.returns, it_index, left_env);
+        right_type := return_type_of(right.returns, it_index, right_env);
+        if !same_binding(type_value(left_type), type_value(right_type)) {
+            return false;
+        }
     }
 
     return true;
@@ -432,8 +470,8 @@ match_cost :: (match: Argument_Match) -> ok: bool, Match_Cost {
         return true, {};
     }
 
-    // Lambdas and procedure literals fit only procedure typed parameters and $F
-    if arg.kind == .QUICK_LAMBDA || arg.kind == .PROCEDURE {
+    // Lambdas fit only procedure typed parameters and $F
+    if arg.kind == .QUICK_LAMBDA {
         if contains_polymorphic(pattern) {
             return pattern.kind == .PROCEDURE || pattern.kind == .POLYMORPHIC_CONSTANT, {};
         }
@@ -452,7 +490,7 @@ match_cost :: (match: Argument_Match) -> ok: bool, Match_Cost {
     }
 
     given := eval_expression(arg);
-    if !is_known(given) {
+    if !is_known(given) || (is_overloaded_procedure(arg, given) && eval_type(pattern).kind == .PROCEDURE) {
         return true, {};
     }
 
@@ -469,6 +507,10 @@ match_cost :: (match: Argument_Match) -> ok: bool, Match_Cost {
 
     ok, cost := argument_cost(wanted, given, arg);
     return ok, cost;
+}
+
+is_overloaded_procedure :: (node: *Node, value: Eval) -> bool {
+    return value.ty.kind == .PROCEDURE && node.kind == .IDENTIFIER && resolve_identifier_declarations(cast(*Identifier) node).count > 1;
 }
 
 is_spread :: (arg: *Node) -> bool {
