@@ -802,14 +802,6 @@ format_ms :: (value: float64) -> string {
     return tprint("%", formatFloat(value, trailing_width=1, zero_removal=.NO));
 }
 
-milliseconds_between :: (start: Apollo_Time, end: Apollo_Time) -> float64 {
-    return to_float64_seconds(end - start) * 1000.0;
-}
-
-milliseconds_since :: (start: Apollo_Time) -> float64 {
-    return milliseconds_between(start, current_time_monotonic());
-}
-
 parse_command_line :: () {
     args := get_command_line_arguments();
 
@@ -1010,6 +1002,7 @@ start_parent_watchdog :: (pid: s64) {
 #load "workspace.jai";
 #load "resolve.jai";
 #load "types.jai";
+#load "type_text.jai";
 #load "scopes.jai";
 #load "matching.jai";
 #load "layout.jai";

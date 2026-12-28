@@ -297,24 +297,6 @@ reset_target :: (target: *string, host_default: string) {
 
 #scope_export
 
-copy_strings :: (source: []string) -> [..]string {
-    result: [..]string;
-
-    for source {
-        array_add(*result, copy_string(it));
-    }
-
-    return result;
-}
-
-free_strings :: (list: *[..]string) {
-    for list.* {
-        free(it);
-    }
-
-    array_reset(list);
-}
-
 same_strings :: (a: []string, b: []string) -> bool {
     if a.count != b.count {
         return false;
@@ -1493,19 +1475,6 @@ builtin_directories :: () -> [2]string {
     directories[1] = tprint("%/%", get_temp_directory(), BUILTIN_DIRECTORY);
 
     return directories;
-}
-
-write_file_if_changed :: (path: string, text: string) -> bool {
-    existing, ok := read_entire_file(path, log_errors=false,, temp);
-    if ok && existing == text {
-        return true;
-    }
-
-    if !make_directory_if_it_does_not_exist(path_directory(path), recursive=true) {
-        return false;
-    }
-
-    return write_entire_file(path, text);
 }
 
 write_builtin_file :: () -> string {

@@ -566,7 +566,3 @@ declaration_at_position :: (file: *Source_File, position: Position) -> *Declarat
 
     return null;
 }
-
-zero_array :: (array: *[..]$T) {
-    memset(array, 0, size_of([..]T));
-}

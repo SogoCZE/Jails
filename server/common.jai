@@ -498,6 +498,26 @@ clean_comment_text :: (text: string, multiline: bool) -> string {
     return join(..result, separator="\n",, temp);
 }
 
+collapse_whitespace :: (text: string) -> string {
+    result := talloc_string(text.count);
+    count := 0;
+    last_space := false;
+
+    for char: text {
+        is_space := char == #char " " || char == #char "\t" || char == #char "\n" || char == #char "\r";
+        if is_space && last_space {
+            continue;
+        }
+
+        result[count] = ifx is_space then #char " " else char;
+        count += 1;
+        last_space = is_space;
+    }
+
+    result.count = count;
+    return trim(result);
+}
+
 declaration_type_text :: (decl: *Declaration, env: *Poly_Env = null) -> string {
     bound := bound_type(decl.type_inst, env);
     if bound {
@@ -942,6 +962,36 @@ add_to_seen :: (seen: *Table($K, bool), key: K) -> bool {
 
     table_add(seen, key, true);
     return true;
+}
+
+copy_strings :: (source: []string) -> [..]string {
+    result: [..]string;
+
+    for source {
+        array_add(*result, copy_string(it));
+    }
+
+    return result;
+}
+
+free_strings :: (list: *[..]string) {
+    for list.* {
+        free(it);
+    }
+
+    array_reset(list);
+}
+
+zero_array :: (array: *[..]$T) {
+    memset(array, 0, size_of([..]T));
+}
+
+milliseconds_between :: (start: Apollo_Time, end: Apollo_Time) -> float64 {
+    return to_float64_seconds(end - start) * 1000.0;
+}
+
+milliseconds_since :: (start: Apollo_Time) -> float64 {
+    return milliseconds_between(start, current_time_monotonic());
 }
 
 files_that_can_see :: (decl: *Declaration) -> [..]*Source_File {

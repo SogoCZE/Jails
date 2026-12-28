@@ -194,6 +194,19 @@ reload_from_disk :: (file: *Source_File, only_if_changed := false) -> bool {
     return true;
 }
 
+write_file_if_changed :: (path: string, text: string) -> bool {
+    existing, ok := read_entire_file(path, log_errors=false,, temp);
+    if ok && existing == text {
+        return true;
+    }
+
+    if !make_directory_if_it_does_not_exist(path_directory(path), recursive=true) {
+        return false;
+    }
+
+    return write_entire_file(path, text);
+}
+
 // True when the analysis changed
 forget_file_on_disk :: (path: string) -> bool {
     file := get_file(path);
