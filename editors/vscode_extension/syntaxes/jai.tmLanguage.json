@@ -1009,13 +1009,13 @@
 					"name": "keyword.control.directive.jai"
 				},
 				"2": {
-					"name": "constant.character.jai"
+					"name": "string.quoted.double.jai constant.character.jai"
 				},
 				"3": {
 					"name": "punctuation.definition.string.begin.jai"
 				},
 				"4": {
-					"name": "constant.character.jai",
+					"name": "string.quoted.double.jai constant.character.jai",
 					"patterns": [
 						{
 							"include": "#string-escapes"
