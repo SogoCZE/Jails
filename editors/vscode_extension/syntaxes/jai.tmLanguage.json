@@ -83,22 +83,25 @@
 		}
 	],
 	"repository": {
+		"block-comment": {
+			"name": "comment.block.jai",
+			"begin": "/\\*",
+			"end": "\\*/",
+			"captures": {
+				"0": {
+					"name": "punctuation.definition.comment.jai"
+				}
+			},
+			"patterns": [
+				{
+					"include": "#block-comment"
+				}
+			]
+		},
 		"comments": {
 			"patterns": [
 				{
-					"name": "comment.block.jai",
-					"begin": "/\\*",
-					"end": "\\*/",
-					"captures": {
-						"0": {
-							"name": "punctuation.definition.comment.jai"
-						}
-					},
-					"patterns": [
-						{
-							"include": "#comments"
-						}
-					]
+					"include": "#block-comment"
 				},
 				{
 					"name": "comment.line.double-slash.jai",
