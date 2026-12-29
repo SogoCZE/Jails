@@ -8,7 +8,7 @@ repository = "https://github.com/SogoCZE/Jails"
 
 [grammars.jai]
 repository = "https://github.com/SogoCZE/tree-sitter-jai"
-rev = "a28d97bfa9ea0d057cc6ec6afc2d9dabd7d922dd"
+rev = "f8de04a22563689d4008bb8f2d078f175fbc193d"
 
 [language_servers.jails]
 name = "Jails"

@@ -76,6 +76,14 @@ vim.api.nvim_create_autocmd("FileType", {
 
 Restart Neovim. The parser is installed automatically; once that is done, reopen your Jai files to see the highlighting.
 
+## Sticky context (optional)
+
+To keep the headers of the surrounding blocks visible while scrolling, install [nvim-treesitter-context](https://github.com/nvim-treesitter/nvim-treesitter-context). Its Jai query is installed together with the parser:
+
+```lua
+vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter-context" })
+```
+
 ## Commenting (optional)
 
 To make the commenting commands (`gc`, `gcc`) work in Jai files:

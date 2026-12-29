@@ -117,7 +117,7 @@
   "#scope_constants" "#scope_body" "#scope_parent" "#scope_make" "#scope_bind"
   "#module_parameters" "#add_context" "#placeholder" "#poke_name"
   "#program_export" "#no_reset" "#bytes" "#asm"
-  "#type" "#bake_arguments" "#bake_constants" "#library"
+  "#type" "#bake_arguments" "#bake_constants" "#library" "#system_library"
   "#foreign" "#elsewhere" "#deprecated" "#intrinsic" "#modify"
   "#expand" "#c_call" "#no_context" "#no_debug" "#no_abc" "#no_aoc"
   "#no_alias" "#no_call" "#symmetric" "#compiler" "#compile_time"
