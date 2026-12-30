@@ -894,7 +894,7 @@ find_project_files :: (directory: string, files: *[..]string) {
         array_add(files, copy_string(path,, files.allocator));
     }
 
-    visit_files(directory, true, files, visit, visit_files=true, visit_directories=true);
+    visit_files(directory, true, files, visit, visit_files=true, visit_directories=true, follow_directory_symlinks=false);
 }
 
 setup_workspace :: () {
