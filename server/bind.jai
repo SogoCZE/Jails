@@ -134,6 +134,7 @@ process_top_level :: (file: *Source_File, nodes: []*Node, visibility: Visibility
                     case .FILE;   scope_visibility = .FILE;
                 }
 
+                array_add(*file.scope_directives, scope);
                 process_top_level(file, scope.members, scope_visibility, active);
 
             case .DECLARATION;

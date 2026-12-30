@@ -63,6 +63,15 @@
     name: (identifier) @name @item
     [":" ":="]))
 
+(source_file
+  (_
+    (declaration
+      name: (identifier) @name @item
+      [":" ":="])))
+
+(scope_directive
+  ["#scope_file" "#scope_module" "#scope_export"] @name) @item
+
 (struct_body
   (declaration
     name: (identifier) @name @item

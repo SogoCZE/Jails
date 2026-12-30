@@ -89,6 +89,7 @@ Parse_Data :: struct {
     loads: [..]Load_Info;
     usings: [..]Using_Info;
     add_contexts: [..]Top_Decl;
+    scope_directives: [..]*Directive_Set_Scope;
 
     runs_code: bool; // Has a #run (used for detecting metaprograms... Kinda naive but for now its good enough)
     builds_programs: bool;

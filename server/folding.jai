@@ -29,6 +29,12 @@ handle_folding_range :: (request: *Request) {
         }
     }
 
+    for file.scope_directives {
+        if it.location.l1 > it.location.l0 {
+            array_add(*folds, {it.location.l0, it.location.l1, "region"});
+        }
+    }
+
     i := 0;
     comments := file.comments;
 

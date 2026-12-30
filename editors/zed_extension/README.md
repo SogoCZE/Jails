@@ -38,5 +38,20 @@ Buffer symbols, the outline panel and breadcrumbs are made by tree-sitter (`lang
 }
 ```
 
+## Folding
+Zed folds by indentation by default. To also fold `#scope_file`, `#scope_module` and `#scope_export` sections, imports and comments, turn on folding from the language server:
+
+```json
+{
+  "languages": {
+    "Jai": {
+      "document_folding_ranges": "on"
+    }
+  }
+}
+```
+
+An extension can't turn these settings on by itself.
+
 ## Grammar
 `extension.toml` pins `tree-sitter-jai` to a commit. When the grammar changes, push it and update `rev`. To try a local grammar use `repository = "file:///absolute/path/to/tree-sitter-jai"` with a commit of that repo.

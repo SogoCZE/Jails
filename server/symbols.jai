@@ -79,25 +79,61 @@ add_nested_symbols :: (file: *Source_File, members: []*Node, out: *[..]Symbol) {
 }
 
 collect_file_symbols :: (file: *Source_File, out: *[..]Symbol) {
+    symbols: [..]Symbol;
+    symbols.allocator = temp;
+
     for file.top_decls {
-        array_add(out, symbol_for_declaration(file, it.decl));
+        array_add(*symbols, symbol_for_declaration(file, it.decl));
     }
 
     for file.top_operators {
-        array_add(out, operator_symbol(file, it.overload));
+        array_add(*symbols, operator_symbol(file, it.overload));
     }
 
     for file.add_contexts {
-        array_add(out, symbol_for_declaration(file, it.decl));
+        array_add(*symbols, symbol_for_declaration(file, it.decl));
     }
 
-    quick_sort(out.*, (a: Symbol, b: Symbol) -> int {
+    for file.scope_directives {
+        array_add(*symbols, scope_symbol(file, it));
+    }
+
+    quick_sort(symbols, (a: Symbol, b: Symbol) -> int {
         if a.range.start == b.range.start {
             return 0;
         }
 
         return ifx a.range.start < b.range.start then -1 else 1;
     });
+
+    index := 0;
+    nest_symbols(symbols, *index, {line_count(file), 0}, out);
+}
+
+nest_symbols :: (symbols: []Symbol, index: *int, end: Position, out: *[..]Symbol) {
+    while index.* < symbols.count && symbols[index.*].range.start < end {
+        symbol := symbols[index.*];
+        index.* += 1;
+
+        if symbol.kind == .NAMESPACE {
+            nest_symbols(symbols, index, symbol.range.end, *symbol.children);
+            if symbol.children.count == 0 {
+                continue;
+            }
+        }
+
+        array_add(out, symbol);
+    }
+}
+
+scope_symbol :: (file: *Source_File, directive: *Directive_Set_Scope) -> Symbol {
+    symbol: Symbol;
+    symbol.children.allocator = temp;
+    symbol.kind = .NAMESPACE;
+    symbol.range = node_range(directive);
+    symbol.selection = token_range(token_at(file, symbol.range.start));
+    symbol.name = range_text(file, symbol.selection);
+    return symbol;
 }
 
 operator_symbol :: (file: *Source_File, overload: *Operator_Overload) -> Symbol {
