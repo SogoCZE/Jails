@@ -2,18 +2,21 @@ BUILD_PROCEDURES :: string.["compiler_create_workspace", "add_build_file"];
 
 Build_Workspace :: struct {
     files: [..]string; // add_build_file()
+    import_paths: [..]string; // set_build_options()
 }
 
 Build_Report :: struct {
     workspaces: [..]Build_Workspace;
-    import_paths: [..]string; // set_build_options()
 }
 
 Build_Target :: struct {
+    key: string;
     path: string;
     active: bool;
+    configured: bool;
     metaprogram: bool;
-    reported: bool; // The compiler already run it so we know what it builds
+    reported: bool; // The compiler already run it
+    succeeded: bool;
     report: Build_Report;
     covered: Table(string, bool); // Files that the target compiles
     requested_serial: int;
@@ -24,26 +27,32 @@ Waiting_Diagnostics :: struct {
     path: string;
     serial: int;
     only_new: bool;
+    only_reports: bool;
+}
+
+free_build_workspace :: (workspace: *Build_Workspace) {
+    free_strings(*workspace.files);
+    free_strings(*workspace.import_paths);
 }
 
 free_build_report :: (report: *Build_Report) {
     for * report.workspaces {
-        free_strings(*it.files);
+        free_build_workspace(it);
     }
 
-    free_strings(*report.import_paths);
     array_free(report.workspaces);
 
     report.* = {};
 }
 
 same_build_reports :: (a: Build_Report, b: Build_Report) -> bool {
-    if a.workspaces.count != b.workspaces.count || !same_strings(a.import_paths, b.import_paths) {
+    if a.workspaces.count != b.workspaces.count {
         return false;
     }
 
     for a.workspaces {
-        if !same_strings(it.files, b.workspaces[it_index].files) {
+        other := b.workspaces[it_index];
+        if !same_strings(it.files, other.files) || !same_strings(it.import_paths, other.import_paths) {
             return false;
         }
     }
@@ -51,9 +60,57 @@ same_build_reports :: (a: Build_Report, b: Build_Report) -> bool {
     return true;
 }
 
-find_build_target :: (path: string) -> *Build_Target {
+known_workspace :: (workspaces: []Build_Workspace, files: []string) -> *Build_Workspace {
+    for * known: workspaces {
+        has_all := true;
+
+        for files {
+            has_all &&= array_find(known.files, it);
+        }
+
+        if has_all {
+            return known;
+        }
+    }
+
+    return null;
+}
+
+merge_build_report :: (report: *Build_Report, new: Build_Report) -> changed: bool {
+    changed := false;
+
+    for new.workspaces {
+        known := known_workspace(report.workspaces, it.files);
+        if !known {
+            array_add(*report.workspaces, {copy_strings(it.files), copy_strings(it.import_paths)});
+            changed = true;
+        } else if it.import_paths.count > 0 && !same_strings(known.import_paths, it.import_paths) {
+            free_strings(*known.import_paths);
+            known.import_paths = copy_strings(it.import_paths);
+            changed = true;
+        }
+    }
+
+    return changed;
+}
+
+build_target_key :: (path: string, arguments: []string) -> string {
+    parts: [..]string;
+    parts.allocator = temp;
+    array_add(*parts, path);
+    array_add(*parts, ..arguments);
+
+    return join(..parts, separator="\t",, temp);
+}
+
+split_build_target_key :: (key: string) -> path: string, arguments: []string {
+    parts := split(key, "\t",, temp);
+    return parts[0], array_view(parts, 1);
+}
+
+find_build_target :: (key: string) -> *Build_Target {
     for context.server.build_targets {
-        if it.path == path {
+        if it.key == key {
             return it;
         }
     }
@@ -74,13 +131,15 @@ active_build_targets :: () -> [..]*Build_Target {
     return result;
 }
 
-get_or_add_build_target :: (path: string) -> *Build_Target {
-    target := find_build_target(path);
+get_or_add_build_target :: (path: string, arguments: []string = .[]) -> *Build_Target {
+    key := build_target_key(path, arguments);
+    target := find_build_target(key);
     if target {
         return target;
     }
 
     target = New(Build_Target);
+    target.key = copy_string(key);
     target.path = copy_string(path);
     array_add(*context.server.build_targets, target);
 
@@ -89,16 +148,6 @@ get_or_add_build_target :: (path: string) -> *Build_Target {
 
 is_compiler_module_file :: (path: string) -> bool {
     return is_inside_directory(path, context.server.jai_modules_path);
-}
-
-// @TODO: This probably will go out later because we now detect project
-// structure automaticly and it also limits stuff to one metaprogram (while configured in config file)
-project_build_file :: () -> string {
-    if context.server.config.build_root.count > 0 {
-        return context.server.config.build_root;
-    }
-
-    return first_project_file(["build.jai", "first.jai", "make.jai"]);
 }
 
 // Program that runs code while it compiles and names a procedure that gives the compiler a program to build.
@@ -120,10 +169,15 @@ is_metaprogram :: (program: *Module) -> bool {
     return runs_code && builds_programs;
 }
 
-add_covered_files :: (covered: *Table(string, bool), seed: string) {
+add_covered_files :: (covered: *Table(string, bool), files: []string) {
+    program := files[0];
+
     pending: [..]string;
     pending.allocator = temp;
-    array_add(*pending, seed);
+    array_add(*pending, ..files);
+
+    seen: Table(string, bool);
+    seen.allocator = temp;
 
     index := 0;
 
@@ -131,50 +185,101 @@ add_covered_files :: (covered: *Table(string, bool), seed: string) {
         path := pending[index];
         index += 1;
 
-        if table_contains(covered, path) || is_compiler_module_file(path) {
+        if table_contains(*seen, path) || is_compiler_module_file(path) {
             continue;
         }
+
+        table_add(*seen, path, true);
 
         file := load_file(path);
         if !file {
             continue;
         }
 
-        table_add(covered, file.path, true);
+        table_set(covered, file.path, true);
 
         array_add(*pending, ..loaded_paths(file));
 
         for file.imports {
-            if it.active && it.path.count > 0 {
-                array_add(*pending, it.path);
+            if !it.active {
+                continue;
+            }
+
+            import_path := it.path;
+
+            if !it.path_program || it.path_program.root_path != program {
+                import_path = resolve_import_path(it.node, file, program);
+            }
+
+            if import_path.count > 0 {
+                array_add(*pending, import_path);
             }
         }
     }
 }
 
-compute_covered_files :: (target: *Build_Target, build_file: string) {
+config_programs_of :: (target: *Build_Target) -> [..]Config_Program {
+    result: [..]Config_Program;
+    result.allocator = temp;
+
+    for context.server.config.programs {
+        if build_target_key(it.path, it.arguments) == target.key {
+            array_add(*result, it);
+        }
+    }
+
+    return result;
+}
+
+workspaces_of :: (target: *Build_Target) -> [..]Build_Workspace {
+    result: [..]Build_Workspace;
+    result.allocator = temp;
+
+    default_paths: [..]string;
+    default_paths.allocator = temp;
+    array_add(*default_paths, modules_directory_of_root(target.path), context.server.jai_modules_path);
+
+    for target.report.workspaces {
+        import_paths := ifx it.import_paths.count > 0 then it.import_paths else default_paths;
+        array_add(*result, {it.files, import_paths});
+    }
+
+    for program: config_programs_of(target) {
+        for program.workspaces {
+            if known_workspace(result, it.files) {
+                continue;
+            }
+
+            import_paths: [..]string;
+            import_paths.allocator = temp;
+            array_add(*import_paths, ..it.import_dirs);
+            array_add(*import_paths, ..context.server.config.local_modules);
+            array_add(*import_paths, ..default_paths);
+            array_add(*result, {it.files, import_paths});
+        }
+    }
+
+    return result;
+}
+
+module_dirs_of_target :: (target: *Build_Target) -> [..]string {
+    result: [..]string;
+    result.allocator = temp;
+
+    for config_programs_of(target) {
+        array_add(*result, ..it.import_dirs);
+    }
+
+    array_add(*result, ..module_dirs_of_program(target.path));
+    return result;
+}
+
+compute_covered_files :: (target: *Build_Target) {
     table_reset(*target.covered);
-    add_covered_files(*target.covered, target.path);
+    add_covered_files(*target.covered, .[target.path]);
 
-    for workspace: target.report.workspaces {
-        for workspace.files {
-            add_covered_files(*target.covered, it);
-        }
-    }
-
-    if target.path != build_file {
-        return;
-    }
-
-    if context.server.config.roots.count > 0 {
-        for context.server.config.roots {
-            add_covered_files(*target.covered, it);
-        }
-    } else if target.report.workspaces.count == 0 {
-        entry := find_entry_file();
-        if entry.count > 0 {
-            add_covered_files(*target.covered, entry);
-        }
+    for workspaces_of(target) {
+        add_covered_files(*target.covered, it.files);
     }
 }
 
@@ -188,31 +293,54 @@ built_by_metaprogram :: (path: string, except: *Build_Target = null) -> bool {
     return false;
 }
 
+is_active_path :: (path: string) -> bool {
+    for active_build_targets() {
+        if it.path == path {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+add_configured_targets :: () {
+    for context.server.config.programs {
+        target := get_or_add_build_target(it.path, it.arguments);
+        target.active = true;
+        target.configured = true;
+        target.metaprogram ||= workspaces_of(target).count > 0;
+    }
+}
+
 add_metaprogram_target :: (path: string) {
-    target := get_or_add_build_target(path);
-    target.active = true;
-    target.metaprogram = true;
+    if !is_active_path(path) {
+        target := get_or_add_build_target(path);
+        target.active = true;
+    }
+
+    for active_build_targets() {
+        it.metaprogram ||= it.path == path;
+    }
 }
 
 add_program_target :: (path: string) {
-    if built_by_metaprogram(path) {
+    if built_by_metaprogram(path) || is_active_path(path) {
         return;
     }
 
     target := get_or_add_build_target(path);
-    if target.active {
-        return;
-    }
-
     target.active = true;
-    compute_covered_files(target, "");
+    compute_covered_files(target);
 }
 
 compute_build_targets :: () {
     for context.server.build_targets {
         it.active = false;
+        it.configured = false;
         it.metaprogram = false;
     }
+
+    add_configured_targets();
 
     programs: [..]*Module;
     programs.allocator = temp;
@@ -222,42 +350,41 @@ compute_build_targets :: () {
             continue;
         }
 
-        if !module.root || !module.root.in_workspace || is_compiler_module_file(module.root_path) {
+        if !module.root || is_compiler_module_file(module.root_path) {
+            continue;
+        }
+
+        if !module.root.in_workspace && !is_active_path(module.root_path) {
             continue;
         }
 
         array_add(*programs, module);
     }
 
+    detect := context.server.config.detect_programs;
+
     for programs {
-        if is_metaprogram(it) {
+        if (detect || is_active_path(it.root_path)) && is_metaprogram(it) {
             add_metaprogram_target(it.root_path);
         }
     }
 
-    build_file := project_build_file();
-    if build_file.count > 0 {
-        add_metaprogram_target(build_file);
-    }
-
     for active_build_targets() {
-        compute_covered_files(it, build_file);
+        compute_covered_files(it);
     }
 
     // A metaprogram built by another one is compiled the way that one sets it up.
     for active_build_targets() {
-        if it.path != build_file && built_by_metaprogram(it.path, except=it) {
+        if !(it.configured && it.metaprogram) && built_by_metaprogram(it.path, except=it) {
             it.active = false;
         }
     }
 
-    for context.server.config.roots {
-        add_program_target(it);
-    }
-
-    for programs {
-        if module_has_main(it) {
-            add_program_target(it.root_path);
+    if detect {
+        for programs {
+            if module_has_main(it) {
+                add_program_target(it.root_path);
+            }
         }
     }
 
@@ -278,21 +405,21 @@ update_build_targets :: () {
         compute_build_targets();
         context.server.build_targets_generation = context.server.graph_generation;
 
-        if !detect_roots_and_module_dirs() {
+        if !update_programs() {
             break;
         }
 
-        load_project_files();
+        mark_analysis_dirty();
     }
 
-    paths: [..]string;
-    paths.allocator = temp;
+    keys: [..]string;
+    keys.allocator = temp;
 
     for active_build_targets() {
-        array_add(*paths, it.path);
+        array_add(*keys, it.key);
     }
 
-    listed := join(..paths, separator=", ",, temp);
+    listed := join(..keys, separator=", ",, temp);
     if listed != context.server.build_targets_logged {
         free(context.server.build_targets_logged);
         context.server.build_targets_logged = copy_string(listed);
@@ -337,40 +464,49 @@ add_unreported_metaprograms :: (targets: *[..]*Build_Target, only_new: bool) -> 
 }
 
 add_targets_of :: (targets: *[..]*Build_Target, path: string, only_new: bool) {
-    if path.count == 0 {
-        for active_build_targets() {
-            if it.metaprogram {
-                array_add_if_unique(targets, it);
-            }
-        }
+    if path.count > 0 && (add_targets_covering(targets, path, only_new) || only_new) {
+        return;
+    }
 
+    for active_build_targets() {
+        if it.metaprogram || it.configured {
+            array_add_if_unique(targets, it);
+        }
+    }
+
+    if path.count == 0 {
         for context.server.all_files {
             if it.is_open {
                 add_targets_covering(targets, it.path, false);
             }
         }
-
-        return;
     }
+}
 
-    found := add_targets_covering(targets, path, only_new);
+add_metaprograms_of :: (targets: *[..]*Build_Target, path: string) {
+    for active_build_targets() {
+        if !it.metaprogram {
+            continue;
+        }
 
-    if !found && !only_new {
-        target := find_build_target(project_build_file());
-        if target && target.active {
-            array_add(targets, target);
+        own_files: Table(string, bool);
+        own_files.allocator = temp;
+        add_covered_files(*own_files, .[it.path]);
+
+        if path.count == 0 || table_contains(*own_files, path) || (!it.succeeded && table_contains(*it.covered, path)) {
+            array_add(targets, it);
         }
     }
 }
 
-request_compiler_diagnostics :: (path := "", only_new := false) {
+request_compiler_diagnostics :: (path := "", only_new := false, only_reports := false) {
     server := context.server;
+
+    update_build_targets();
 
     if server.jai_executable.count == 0 {
         return;
     }
-
-    update_build_targets();
 
     server.diagnostics_serial += 1;
 
@@ -378,12 +514,14 @@ request_compiler_diagnostics :: (path := "", only_new := false) {
     targets.allocator = temp;
 
     if add_unreported_metaprograms(*targets, only_new) {
-        array_add(*server.diagnostics_waiting, {copy_string(path), server.diagnostics_serial, only_new});
-    } else {
+        array_add(*server.diagnostics_waiting, {copy_string(path), server.diagnostics_serial, only_new, only_reports});
+    } else if !only_reports {
         add_targets_of(*targets, path, only_new);
+    } else if !only_new {
+        add_metaprograms_of(*targets, path);
     }
 
-    enqueue_compiler_runs(targets);
+    enqueue_compiler_runs(targets, only_reports);
 }
 
 run_waiting_diagnostics :: () {
@@ -398,15 +536,24 @@ run_waiting_diagnostics :: () {
     targets: [..]*Build_Target;
     targets.allocator = temp;
 
+    only_reports := true;
+
+    for server.diagnostics_waiting {
+        only_reports &&= it.only_reports;
+    }
+
     if add_unreported_metaprograms(*targets, only_new=true) {
-        enqueue_compiler_runs(targets);
+        enqueue_compiler_runs(targets, only_reports);
         return;
     }
 
     for entry: server.diagnostics_waiting {
         wanted: [..]*Build_Target;
         wanted.allocator = temp;
-        add_targets_of(*wanted, entry.path, entry.only_new);
+
+        if !entry.only_reports {
+            add_targets_of(*wanted, entry.path, entry.only_new);
+        }
 
         for wanted {
             if it.requested_serial < entry.serial {
@@ -418,7 +565,7 @@ run_waiting_diagnostics :: () {
     }
 
     array_reset(*server.diagnostics_waiting);
-    enqueue_compiler_runs(targets);
+    enqueue_compiler_runs(targets, only_reports);
 }
 
 handle_compiler_run_finished :: (request: *Request) {
@@ -448,26 +595,30 @@ handle_compiler_run_finished :: (request: *Request) {
 
         if run.shadow_failed {
             disable_compiler_shadow();
-            enqueue_compiler_runs([target]);
+            enqueue_compiler_runs([target], run.only_report);
             continue;
         }
 
         target.reported = true;
+        target.succeeded = run.succeeded;
 
-        // Failed run can end before the metaprogram adds its files so we keep what we know
-        has_report := run.report.workspaces.count > 0 || run.report.import_paths.count > 0;
+        report_changed := false;
 
-        if (run.succeeded || has_report) && !same_build_reports(run.report, target.report) {
+        if !run.succeeded {
+            report_changed = merge_build_report(*target.report, run.report);
+        } else if !same_build_reports(run.report, target.report) {
             free_build_report(*target.report);
             target.report = run.report;
             run.report = {};
+            report_changed = true;
+        }
+
+        if report_changed {
             reports_changed = true;
 
             for target.report.workspaces {
-                log("% builds %.", target.path, it.files);
+                log("% builds % with import paths %.", target.path, it.files, it.import_paths);
             }
-
-            log("Import paths of %: %", target.path, target.report.import_paths);
         }
 
         if run.succeeded {
@@ -497,6 +648,9 @@ BUILD_REPORT_MARKER :: "<jails_build>";
 parse_build_report :: (output: string, project_root: string, shadow_path: string) -> Build_Report {
     report: Build_Report;
 
+    workspaces: [..]Build_Workspace;
+    workspaces.allocator = temp;
+
     numbers: [..]string;
     numbers.allocator = temp;
 
@@ -507,11 +661,27 @@ parse_build_report :: (output: string, project_root: string, shadow_path: string
         }
 
         fields := split(trim_right(slice(line, marker, line.count - marker), "\r"), "\t",, temp);
-        if fields.count < 5 || fields[4].count == 0 {
+        if fields.count < 5 {
+            continue;
+        }
+
+        found, index := array_find(numbers, fields[2]);
+        if !found {
+            index = numbers.count;
+            array_add(*numbers, fields[2]);
+            array_add(*workspaces, {});
+        }
+
+        if fields[1] == "options" {
+            free_strings(*workspaces[index].import_paths);
             continue;
         }
 
         path := fields[4];
+        if path.count == 0 {
+            continue;
+        }
+
         if !is_absolute_path(path) {
             path = tprint("%/%", path_directory(normalize_path(fields[3])), path);
         }
@@ -524,29 +694,35 @@ parse_build_report :: (output: string, project_root: string, shadow_path: string
 
         if fields[1] == {
             case "file";
-                found, index := array_find(numbers, fields[2]);
-                if !found {
-                    index = numbers.count;
-                    array_add(*numbers, fields[2]);
-                    array_add(*report.workspaces, {});
-                }
-
-                add_path_if_unique(*report.workspaces[index].files, path);
+                add_path_if_unique(*workspaces[index].files, path);
 
             case "import_path";
-                add_path_if_unique(*report.import_paths, path);
+                add_path_if_unique(*workspaces[index].import_paths, path);
         }
     }
 
-    // The same program built more times (debug and release)
-    for * workspace, index: report.workspaces {
-        for earlier: 0..index - 1 {
-            if same_strings(workspace.files, report.workspaces[earlier].files) {
-                free_strings(*workspace.files);
-                remove workspace;
-                break;
+    for * workspace: workspaces {
+        // The same program built more times (debug and release)
+        same: *Build_Workspace;
+
+        for * report.workspaces {
+            if same_strings(it.files, workspace.files) {
+                same = it;
             }
         }
+
+        if !same && workspace.files.count > 0 {
+            array_add(*report.workspaces, workspace.*);
+            continue;
+        }
+
+        if same {
+            for workspace.import_paths {
+                add_path_if_unique(*same.import_paths, it);
+            }
+        }
+
+        free_build_workspace(workspace);
     }
 
     return report;
@@ -575,6 +751,8 @@ add_build_file :: (filename: string, w: Workspace, loc := #caller_location) {
 }
 
 set_build_options :: (options: Build_Options, w: Workspace = -1, loc := #caller_location) {
+    __jails_report("options", w, loc.fully_pathed_filename, "");
+
     for options.import_path {
         __jails_report("import_path", w, loc.fully_pathed_filename, it);
     }
@@ -810,9 +988,9 @@ disable_compiler_shadow :: () {
 
 Build_Target_Info :: struct {
     path: string;
+    arguments: []string;
     metaprogram: bool;
     files: []string;
-    importPaths: []string;
 }
 
 build_targets_info :: () -> []Build_Target_Info {
@@ -825,13 +1003,14 @@ build_targets_info :: () -> []Build_Target_Info {
         files: [..]string;
         files.allocator = temp;
 
-        for workspace: target.report.workspaces {
+        for workspace: workspaces_of(target) {
             for workspace.files {
                 array_add_if_unique(*files, it);
             }
         }
 
-        array_add(*result, {target.path, target.metaprogram, files, target.report.import_paths});
+        _, arguments := split_build_target_key(target.key);
+        array_add(*result, {target.path, arguments, target.metaprogram, files});
     }
 
     return result;

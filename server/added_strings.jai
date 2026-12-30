@@ -116,7 +116,7 @@ inserted_code_link :: (chunk: *Inserted_AST_Chunk) -> string {
     return tprint("[`%:%`](%#L%)", path_filename(chunk.file), line, path_to_uri(chunk.file), line);
 }
 
-collect_added_strings :: (settings: *Compiler_Settings, target: string, run_start: Apollo_Time) -> [..]Added_Strings_Text {
+collect_added_strings :: (settings: *Compiler_Settings, target_path: string, run_start: Apollo_Time) -> [..]Added_Strings_Text {
     Visit :: struct {
         since: Apollo_Time;
         list: [..]Added_Strings_Text;
@@ -144,7 +144,7 @@ collect_added_strings :: (settings: *Compiler_Settings, target: string, run_star
         array_add(*visit.list, {copy_string(info.full_name), text});
     }
 
-    directory := added_strings_directory(settings, target);
+    directory := added_strings_directory(settings, target_path);
     if directory_exists(directory) {
         visit_files(directory, false, *visit, visit_file);
     }
@@ -154,12 +154,12 @@ collect_added_strings :: (settings: *Compiler_Settings, target: string, run_star
     return visit.list;
 }
 
-added_strings_directory :: (settings: *Compiler_Settings, target: string) -> string {
+added_strings_directory :: (settings: *Compiler_Settings, target_path: string) -> string {
     if settings.intermediate_path.count > 0 {
         return settings.intermediate_path;
     }
 
-    return tprint("%/.build", path_directory(target));
+    return tprint("%/.build", path_directory(target_path));
 }
 
 rebuild_added_ast :: () {

@@ -1446,7 +1446,7 @@ complete_path_in_string :: (file: *Source_File, position: Position, string_index
         seen: Table(string, bool);
         seen.allocator = temp;
 
-        for directory: context.server.module_dirs {
+        for directory: module_dirs_of(program_of_file(file)) {
             visit :: (info: *File_Visit_Info, data: *Import_Visit_Data) {
                 name := info.short_name;
                 if begins_with(name, ".") {

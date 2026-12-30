@@ -23,7 +23,7 @@ project.
   - size, alignment and offsets, values of integer constants
   - preview of `#insert` (experimental) and the `for_expansion` used by a `for`
 - Error reporting from the compiler
-- Automatic detection of programs and build programs
+- Automatic detection of programs and metaprograms
 - Semantic Tokens
 - Document symbols (outline) and workspace symbols
 - Call hierarchy and type hierarchy (via `using`)
@@ -40,10 +40,10 @@ project.
 ## Usage
 
 ### Requirements
-- Jails finds your programs by itself, see [Programs and build programs](#programs-and-build-programs). When that is
+- Jails finds your programs by itself, see [Programs and metaprograms](#programs-and-metaprograms). When that is
   not enough for your project, create a [`jails.json` config file](#config-file).
 - You need a **Jai compiler**. Jails reads the modules shipped with it (`Basic`, ...), reports its errors and runs your
-  build programs with it to learn what they build.
+  metaprograms with it to learn what they build.
   Jails takes the first `jai` (or `jai-macos` / `jai-linux`) from your `PATH`; symlinks are resolved. Otherwise, set `jai_path`
   in `jails.json` / initialization options or pass `-jai_path` on the command line. `jai_path` can be any of these:
   - the compiler binary: `~/jai/bin/jai-macos`
@@ -57,24 +57,29 @@ Command line options:
 - `-verbose` 
 - `-version`
 
-### Programs and build programs
+### Programs and metaprograms
 Jails compiles your code with the Jai compiler to get its errors and to learn which files belong to which program.
 This is what it compiles:
 
-- **Build programs** (metaprograms) - files that run code at compile time and call `compiler_create_workspace` or
+- **Metaprograms** (build programs) - files that run code at compile time and call `compiler_create_workspace` or
   `add_build_file`, anywhere in the project. Jails runs them when it starts and they tell it which files they build and
   which import paths they set. For that, they import a copy of the `Compiler` module where `add_build_file` and
-  `set_build_options` report what they got, so it works for paths made at compile time, multiple workspaces and build
-  programs that build other build programs.
-- **Programs with `main`** that no build program builds are compiled on their own when you open or save one of their
+  `set_build_options` report what they got, so it works for paths made at compile time, multiple workspaces and
+  metaprograms that build other metaprograms.
+- **Programs with `main`** that no metaprogram builds are compiled on their own when you open or save one of their
   files.
-- Files that a build program adds to the same workspace are one program, so they see each other without a `#load`.
+- Files that a metaprogram adds to the same workspace are one program, so they see each other without a `#load`.
 
-Nothing is written by these runs; the output of every workspace is turned off. A build program still runs its own code
+When a metaprogram fails before Jails learns what it builds, its programs are compiled on their own and can show errors they
+don't have in the real build (like a module that is not found). Fix the metaprogram or
+[choose what is compiled](#choosing-what-is-compiled), for example when it needs arguments. After the first run that works,
+Jails remembers what it builds.
+
+Nothing is written by these runs; the output of every workspace is turned off. A metaprogram still runs its own code
 (`#run`, `run_command`, files it writes) like when you build the project; use `exclude` for the ones Jails should leave alone.
 
 If your build needs the output of an earlier step (it builds a tool and then runs it), set `"diagnostics_output": true`.
-Then a build program outputs whatever it is set to, and you can turn off what you don't need on your own with
+Then a metaprogram outputs whatever it is set to, and you can turn off what you don't need on your own with
 `JAILS_DIAGNOSTICS_BUILD`:
 ```jai
 #if #exists(JAILS_DIAGNOSTICS_BUILD) options.output_type = .NO_OUTPUT;
@@ -87,6 +92,47 @@ default_metaprogram_command_line := get_build_options(1).compile_time_command_li
 found, index := array_find(default_metaprogram_command_line, "jails_diagnostics");
 if found  child_options.output_type = .NO_OUTPUT;
 ```
+
+### Choosing what is compiled
+Jails finds the programs of the project on its own: metaprograms and files with `main` procedure. When it does not find the right
+ones, list them in `jails.json`. Every program is a file you would give to `jai` compiler:
+
+```json
+{
+    "programs": [
+        {"path": "first.jai", "arguments": ["-debug"]},
+        {"path": "tools/editor.jai", "import_dirs": ["vendor/editor"]}
+    ],
+    "detect_programs": false
+}
+```
+
+- `path` - a metaprogram or a file with `main` procedure. This is the only required key.
+- `arguments` - what the metaprogram gets in `compile_time_command_line`. The same file can be there more times with
+  different arguments (`client` and `server`). It runs every time Jails needs the errors, so don't use arguments that start or
+  deploy something.
+- `import_dirs` - directories with modules that only this program uses, like `jai -import_dir`. For a metaprogram, they are
+  only for the metaprogram itself, not for what it builds. After them, Jails searches the same directories as `jai`: the `modules`
+  folder next to the program and the modules of the compiler. The first one with the module wins, so you can replace a module of
+  the compiler. When `src/main.jai` uses `modules` of the project root and no metaprogram builds it, add `"modules"` here.
+- `workspaces` - what the metaprogram builds: `files` are the calls of `add_build_file` and `import_dirs` are what it adds to
+  `import_path`. Jails learns both from the metaprogram, so you only need this when it fails before it sets them or when a file
+  is added in a way Jails does not see, like a `#load` made by `#insert` or `add_build_string`:
+
+```json
+{
+    "path": "build.jai",
+    "workspaces": [
+        {"files": ["src/client.jai", ".build/generated.jai"], "import_dirs": ["client/libs"]},
+        {"files": ["src/server.jai"], "import_dirs": ["server/libs"]}
+    ]
+}
+```
+
+All of them are compiled when Jails starts, but a program that a metaprogram builds is compiled only by that metaprogram.
+
+With `"detect_programs": false` nothing else is compiled. Without it, Jails still finds the other programs and `programs` only
+add to them, so you can use them just to give arguments to a metaprogram.
 
 ### Cloning
 This repo uses git submodules. Clone it using `git clone --recurse-submodules`.
@@ -117,11 +163,9 @@ Creating, changing or deleting `jails.json` takes effect immediately; no restart
 
 ```json
 {
-    "roots": ["src/main.jai", "build.jai"],
-    "build_root": "build.jai",
+    "programs": [{"path": "build.jai", "arguments": ["-debug"]}],
+    "detect_programs": true,
     "exclude": ["examples", "third_party/**/tests"],
-    "local_modules": ["modules", "third_party"],
-    "loads": {"src/main.jai": [".build/generated.jai"]},
     "intermediate_path": ".build",
     "jai_path": "/path/to/jai",
 
@@ -165,18 +209,18 @@ Creating, changing or deleting `jails.json` takes effect immediately; no restart
 }
 ```
 
-- `roots` - entry files of your programs, for when Jails does not find them (see
-  [Programs and build programs](#programs-and-build-programs)). They are compiled by the build program of the project;
-  without one, each of them is compiled on its own.
-- `build_root` - the build metaprogram of the project, for when Jails does not find it (see
-  [Programs and build programs](#programs-and-build-programs)). Currently, this custom configuration only works with one program being built by one metaprogram (the automatic way supports multiple programs in the editor workspace).
+- `programs` - what to compile, like you would with `jai <path> - <arguments>` (see
+  [Choosing what is compiled](#choosing-what-is-compiled)).
+- `detect_programs` - set it to `false` to compile only `programs` (on by default).
 - `exclude` - paths that are not part of the project (examples, vendored code, generated files): they are not
   searched for programs, they are not compiled and their symbols are not in the workspace symbols. The syntax is a subset of `.gitignore`.
-- `diagnostics_output` - build programs write their output when they are compiled for diagnostics (off by default).
-- `local_modules` - extra module directories (the `modules` folders of the project root and next to the roots are always searched).
-- `loads` - files that belong to a program without a `#load` in the code, when Jails does not find them on its own
-  (files added with `add_build_file` are found when the build program runs). The key is the file that would `#load`
-  them; paths are relative to the project root. The files are reloaded when they change on disk.
+- `compiler_arguments` - passed to every run of the compiler. Use `import_dirs` instead of `-import_dir` here, only the
+  compiler would know about it.
+- `compiler_diagnostics` - set it to `false` to hide the errors of the compiler. Programs are not compiled then, but metaprograms
+  still run when Jails starts and when you change them, because they tell it which files and modules belong together. Use
+  `exclude` for the ones that should not run.
+- `compiler_diagnostics_on_open` - set it to `false` to see the errors only after you save a file.
+- `diagnostics_output` - metaprograms write their output when they are compiled for diagnostics (off by default).
 - `intermediate_path` - the path where the compiler stores intermediate files while running Jails diagnostics. Usually you can leave this empty, and it defaults to the compiler default `.build`.
 - `auto_insert_parentheses` - whether to insert parentheses after procedure autocompletion.
 - `auto_insert_assignment` - whether to insert ` = ` after autocompletion of a struct literal field or a named argument.

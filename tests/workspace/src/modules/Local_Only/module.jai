@@ -1,5 +1,3 @@
-// Imported only inside a procedure by the language server tests.
-
 Local_Point :: struct {
     x: int;
 }

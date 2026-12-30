@@ -92,11 +92,17 @@ TESTS :: Test.[
     {"config_paths", test_config_paths},
     {"shared_files", test_shared_files},
     {"main_program", test_main_program},
+    {"main_analysis", test_main_analysis},
+    {"programs", test_programs},
+    {"program_modules", test_program_modules},
+    {"module_directories", test_module_directories},
+    {"replaced_module", test_replaced_module},
+    {"shared_module", test_shared_module},
     {"metaprogram", test_metaprogram},
     {"metaprogram_files", test_metaprogram_files},
     {"using_named_import", test_using_named_import_in_loaded_file},
     {"config_reload", test_config_reload},
-    {"config_loads", test_config_loads},
+    {"config_files", test_config_files},
     {"feature_toggles", test_feature_toggles},
     {"editor_settings", test_editor_settings},
     {"moved_files", test_moved_files},
@@ -131,7 +137,7 @@ run_feature_tests :: (filter: string) -> success: bool {
     OWN_SCOPE = source("own_scope");
     SCOPE_USING = source("scope_using");
     LAYOUT = source("layout");
-    SCOPED_MODULE = sprint("%/modules/Scoped/module.jai", WORKSPACE);
+    SCOPED_MODULE = sprint("%/src/modules/Scoped/module.jai", WORKSPACE);
 
     IN_MAIN = {MAIN, "print(\"% % % %"};
 

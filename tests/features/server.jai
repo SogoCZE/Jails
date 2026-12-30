@@ -360,6 +360,20 @@ compiled_count :: (target: string) -> int {
     return count;
 }
 
+compiled_without_errors :: (target: string) -> bool {
+    if !wait_compiled(target) {
+        return false;
+    }
+
+    for log_messages(server) {
+        if begins_with(it, "Compiler finished ") && contains(it, tprint("/% in ", target)) && !contains(it, "with exit code 0,") {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 // Diagnostics of the file that were published last.
 last_diagnostics :: (uri_suffix: string) -> []*yyjson_val {
     last: *yyjson_val;
@@ -373,7 +387,6 @@ last_diagnostics :: (uri_suffix: string) -> []*yyjson_val {
     return json_array(json_get(last, "diagnostics"));
 }
 
-// first.jai (what `jai` compiles without arguments) is the build program of the project, like build.jai.
 test_first_jai :: () {
     workspace := temporary_workspace("first_jai");
     write_file(workspace, "first.jai", "#run {\n    // add_build_file(\"src/main.jai\", w);\n}\n");
@@ -383,8 +396,7 @@ test_first_jai :: () {
         return;
     }
 
-    // We don't know what it builds, so the program at the usual place belongs to it.
-    expect_build_targets("first.jai is compiled, the usual entry file belongs to it", workspace, "[*first.jai]");
+    expect_build_targets("first.jai that builds nothing is not a build target", workspace, "[src/main.jai]");
 }
 
 // Messages shown to the user (window/showMessage) that have the text.
@@ -533,7 +545,7 @@ test_main_program :: () {
 
     expect_build_targets("root of the program with main", workspace, "[app.jai]");
 
-    // Configured roots are compiled also without main, by the build program when there is one.
+    // Configured roots are compiled also without main, by the configured metaprogram when there is one.
     workspace = temporary_workspace("main_program_roots");
     write_file(workspace, "code/game.jai", "main :: () {}\n");
     write_file(workspace, "code/script.jai", "#run {}\n");
@@ -546,12 +558,13 @@ test_main_program :: () {
     expect_build_targets("configured roots are build targets", workspace, "[code/game.jai, code/script.jai]");
 
     write_file(workspace, "build.jai", "#run {}\n");
+    write_file(workspace, "jails.json", "{\"roots\": [\"code/game.jai\", \"code/script.jai\"], \"build_root\": \"build.jai\"}\n");
 
     if !start_server(workspace, WITHOUT_COMPILER) {
         return;
     }
 
-    expect_build_targets("configured roots belong to the build program", workspace, "[*build.jai]");
+    expect_build_targets("configured roots belong to the metaprogram", workspace, "[*build.jai]");
 }
 
 // Metaprogram tells us what it builds: the program is compiled through it and its import paths are known.
@@ -643,6 +656,279 @@ JAI);
 
     compiled = wait_compiled("build.jai");
     check("output is written when it is turned on", compiled && file_exists(executable));
+
+    save_document(game, "#import \"Helper\";\n\nmain :: () {\n    value := helper_value();\n    foo: s8 = 128;\n}\n");
+
+    if !start_server(workspace, WITHOUT_COMPILER) {
+        return;
+    }
+
+    compiled = wait_compiled("build.jai");
+    expect_build_targets("metaprogram runs also without diagnostics", workspace, "[*build.jai, tools/tool.jai]");
+    expect_hover("so its import paths are known", at(game, "helper_|value()"), "helper_value :: () -> int");
+    check("but nothing else is compiled or reported", compiled && compiled_count("tools/tool.jai") == 0 && last_diagnostics("code/game.jai").count == 0);
+}
+
+test_programs :: () {
+    workspace := temporary_workspace("programs");
+
+    write_file(workspace, "first.jai", #string JAI
+#import "Basic";
+#import "Compiler";
+
+#run {
+    set_build_options_dc(.{do_output = false});
+
+    release := array_find(get_build_options(1).compile_time_command_line, "-release");
+    add_build_file(ifx release then "release.jai" else "debug.jai", compiler_create_workspace("App"));
+}
+JAI);
+
+    write_file(workspace, "debug.jai", "main :: () {}\n");
+    release := write_file(workspace, "release.jai", "main :: () {\n    foo: s8 = 128;\n}\n");
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"first.jai\", \"arguments\": [\"-release\"]}], \"detect_programs\": false}\n");
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    expect_compiler_error("program is compiled with its arguments", release, "release.jai", "Loss of information");
+    expect_build_targets("only the configured program is compiled", workspace, "[*first.jai]");
+
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"first.jai\"}, {\"path\": \"first.jai\", \"arguments\": [\"-release\"]}]}\n");
+
+    if !start_server(workspace, WITHOUT_COMPILER) {
+        return;
+    }
+
+    expect_build_targets("programs are added to the detected ones", workspace, "[*first.jai, *first.jai]");
+
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"first.jai\", \"workspaces\": [{\"files\": [\"release.jai\"]}]}]}\n");
+    expect_build_targets("configured workspace belongs to the metaprogram", workspace, "[*first.jai]");
+
+    write_file(workspace, "jails.json", "{}\n");
+    expect_build_targets("workspace removed from the config is forgotten", workspace, "[*first.jai, release.jai]");
+
+    write_file(workspace, "jails.json", "{\"roots\": [\"debug.jai\"]}\n");
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    expect_build_targets("configured program is built by the detected metaprogram", workspace, "[*first.jai, release.jai]");
+    check("and it is not compiled on its own", compiled_count("first.jai") == 1 && compiled_count("debug.jai") == 0);
+}
+
+test_program_modules :: () {
+    PROGRAM :: "#import \"Lib\";\n\nmain :: () {\n    value := lib_value();\n}\n";
+
+    workspace := temporary_workspace("program_modules");
+    write_file(workspace, "client/libs/Lib/module.jai", "lib_value :: () -> int { return 1; }\n");
+    write_file(workspace, "client/modules/Lib/module.jai", "lib_value :: () -> bool { return true; }\n");
+    write_file(workspace, "server/libs/Lib/module.jai", "lib_value :: () -> string { return \"\"; }\n");
+    client := write_file(workspace, "client/client.jai", PROGRAM);
+    server := write_file(workspace, "server/server.jai", PROGRAM);
+
+    write_file(workspace, "jails.json", #string JSON
+{
+    "programs": [
+        {"path": "client/client.jai", "import_dirs": ["client/libs"], "workspaces": [{"files": ["client/client.jai"]}]},
+        {"path": "server/server.jai", "import_dirs": ["server/libs"]}
+    ]
+}
+JSON);
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    expect_hover("module of the first program", at(client, "lib_|value()"), "lib_value :: () -> int");
+    expect_hover("module of the second program", at(server, "lib_|value()"), "lib_value :: () -> string");
+
+    check("both programs compile with their modules", compiled_without_errors("client/client.jai") && compiled_without_errors("server/server.jai"));
+
+    write_file(workspace, "jails.json", #string JSON
+{
+    "programs": [
+        {
+            "path": "build.jai",
+            "workspaces": [
+                {"files": ["client/client.jai"], "import_dirs": ["client/libs"]},
+                {"files": ["server/server.jai"], "import_dirs": ["server/libs"]}
+            ]
+        }
+    ]
+}
+JSON);
+
+    if !start_server(workspace, WITHOUT_COMPILER) {
+        return;
+    }
+
+    expect_hover("module of the first configured workspace", at(client, "lib_|value()"), "lib_value :: () -> int");
+    expect_hover("module of the second configured workspace", at(server, "lib_|value()"), "lib_value :: () -> string");
+
+    write_file(workspace, "jails.json", "{}\n");
+    write_file(workspace, "build.jai", #string JAI
+#import "Basic";
+#import "Compiler";
+
+#run {
+    set_build_options_dc(.{do_output = false});
+
+    for string.["client", "server"] {
+        w := compiler_create_workspace(it);
+
+        paths: [..]string;
+        options := get_build_options(w);
+        array_add(*paths, ..options.import_path);
+        array_add(*paths, tprint("%/libs", it));
+        options.import_path = paths;
+        set_build_options(options, w);
+
+        add_build_file(tprint("%/%.jai", it, it), w);
+    }
+}
+JAI);
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    wait_compiled("build.jai");
+    expect_build_targets("both programs are built by the metaprogram", workspace, "[*build.jai]");
+    expect_hover("import path of the first workspace", at(client, "lib_|value()"), "lib_value :: () -> int");
+    expect_hover("import path of the second workspace", at(server, "lib_|value()"), "lib_value :: () -> string");
+}
+
+test_module_directories :: () {
+    BUILD :: #string JAI
+#import "Basic";
+#import "Compiler";
+
+#run {
+    set_build_options_dc(.{do_output = false});
+
+    w := compiler_create_workspace("Game");
+    options := get_build_options(w);
+    default := options.import_path;
+
+    options.import_path = .["src/modules"];
+    set_build_options(options, w);
+
+    options.import_path = %;
+    set_build_options(options, w);
+
+    add_build_file("src/main.jai", w);
+}
+JAI
+
+    workspace := temporary_workspace("module_directories");
+    write_file(workspace, "src/modules/Lib/module.jai", "lib_value :: () -> int { return 1; }\n");
+    write_file(workspace, "modules/Lib/module.jai", "lib_value :: () -> string { return \"\"; }\n");
+    main := write_file(workspace, "src/main.jai", "#import \"Lib\";\n\nmain :: () {\n    value: int = lib_value();\n}\n");
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    open_document(server, main);
+    check("compiler finds the module next to the program", compiled_without_errors("src/main.jai"));
+    expect_hover("and the analysis too", at(main, "lib_|value()"), "lib_value :: () -> int");
+
+    tool := write_file(workspace, "tools/tool.jai", "#import \"Lib\";\n\nmain :: () {\n    value := lib_value();\n}\n");
+    expect_compiler_error("modules in the project root are only for programs next to them", tool, "tools/tool.jai", "Unable to find a module");
+    expect_no_definition("and the analysis doesn't find them either", at(tool, "lib_|value()"));
+    expect_completion("or offer them", {tool, "#import \"Lib\""}, "#import \"", "Basic", "!Lib");
+
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"build.jai\", \"workspaces\": [{\"files\": [\"src/main.jai\"], \"import_dirs\": [\"src/modules\"]}]}]}\n");
+    build := write_file(workspace, "build.jai", tprint(BUILD, "default"));
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    expect_compiler_error("compiler uses the last import path of the workspace", main, "src/main.jai", "Type mismatch");
+    expect_hover("and the analysis too, also when the config says something else", at(main, "lib_|value()"), "lib_value :: () -> string");
+
+    write_file(workspace, "modules/Only/module.jai", "only :: 1;\n");
+    save_document(main, "#import \"Only\";\n\nmain :: () {\n    value := only;\n}\n");
+    expect_definition_in("default import path is next to the metaprogram", at(main, "on|ly;"), "/modules/Only/module.jai");
+
+    save_document(build, tprint(BUILD, ".[\"src/modules\", default[default.count - 1]]"));
+    expect_compiler_error("but not when the metaprogram replaces it", main, "src/main.jai", "Unable to find a module");
+    expect_no_definition("and the analysis doesn't search it either", at(main, "on|ly;"));
+
+    save_document(build, tprint(BUILD, ".[\"src/modules\"]"));
+    expect_compiler_error("error without a location is in the metaprogram", build, "build.jai", "'Runtime_Support'");
+}
+
+test_replaced_module :: () {
+    PROGRAM :: "#import \"Hash\";\n\nmain :: () {\n    value: % = get_hash(1);\n}\n";
+
+    workspace := temporary_workspace("replaced_module");
+    write_file(workspace, "client/modules/Hash/module.jai", "get_hash :: (x: int) -> string { return \"\"; }\n");
+    client := write_file(workspace, "client/client.jai", tprint(PROGRAM, "string"));
+    server := write_file(workspace, "server/server.jai", tprint(PROGRAM, "u32"));
+    tool := write_file(workspace, "tools/tool.jai", tprint(PROGRAM, "u32"));
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"client/client.jai\"}, {\"path\": \"server/server.jai\"}], \"detect_programs\": false}\n");
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    expect_definition_in("module of the program replaces the standard one", at(client, "get_|hash(1)"), "client/modules/Hash/module.jai");
+    expect_definition_in("but not for another program", at(server, "get_|hash(1)"), "/modules/Hash.jai");
+    expect_definition_in("or for one that is not in the config", at(tool, "get_|hash(1)"), "/modules/Hash.jai");
+    check("the same as in the compiler", compiled_without_errors("client/client.jai") && compiled_without_errors("server/server.jai"));
+}
+
+test_shared_module :: () {
+    PROGRAMS :: string.["client", "server"];
+
+    workspace := temporary_workspace("shared_module");
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"client/client.jai\", \"import_dirs\": [\"modules\"]}, {\"path\": \"server/server.jai\", \"import_dirs\": [\"modules\"]}]}\n");
+    write_file(workspace, "modules/Shared/module.jai", "#import \"Lib\";\n\nshared :: () {\n    lib();\n}\n");
+
+    for PROGRAMS {
+        write_file(workspace, tprint("%/modules/Lib/module.jai", it), "lib :: () {}\n");
+        write_file(workspace, tprint("%/%.jai", it, it), "#import \"Shared\";\n\nmain :: () {\n    shared();\n}\n");
+    }
+
+    if !start_server(workspace) {
+        return;
+    }
+
+    for PROGRAMS {
+        open_document(server, tprint("%/%/%.jai", workspace, it, it));
+    }
+
+    wait_compiled("client/client.jai", "server/server.jai");
+
+    for PROGRAMS {
+        other := PROGRAMS[1 - it_index];
+        clear_notifications(server);
+        save_document(tprint("%/%/modules/Lib/module.jai", workspace, it), "lib :: () {\n    foo: s8 = 128;\n}\n");
+
+        _, found := wait_diagnostics(server, {uri_suffix=tprint("%/modules/Lib/module.jai", it), source="jai"}, COMPILER_TIMEOUT_MS);
+        check(tprint("module of % imported by a shared module", it), found && compiled_count(tprint("%/%.jai", other, other)) == 0);
+    }
+}
+
+test_main_analysis :: () {
+    workspace := temporary_workspace("main_analysis");
+    main := write_file(workspace, "src/main.jai", "#import \"Lib\";\n#load \"types.jai\";\n#load \"shared.jai\";\n\nmain :: () {\n    value := lib_value();\n}\n");
+    shared := write_file(workspace, "src/shared.jai", "use :: (thing: Thing) {}\n");
+    write_file(workspace, "src/types.jai", "Thing :: struct { size: int; }\n");
+    write_file(workspace, "src/modules/Lib/module.jai", "lib_value :: () -> int { return 1; }\n");
+    write_file(workspace, "old/notes.jai", "#load \"../src/shared.jai\";\n");
+
+    if !start_server(workspace, WITHOUT_COMPILER) {
+        return;
+    }
+
+    expect_hover("module next to the program", at(main, "lib_|value()"), "lib_value :: () -> int");
+    expect_hover("file is analyzed in the program with main", at(shared, "thing: |Thing"), "Thing :: struct");
 }
 
 // Files that a metaprogram adds to one workspace are one program.
@@ -871,9 +1157,9 @@ test_using_named_import_in_loaded_file :: () {
     expect_using("import after a named return of a procedure type", [LOAD_AND_MAIN], [USE, "Text_Validator :: struct {\n    proc: (new_text: string, data: *void) -> valid: bool;\n    data: *void;\n}\n#import \"GetRect_LeftHanded\";\n"]);
 }
 
-// `loads` in jails.json adds a file (generated by a metaprogram) to the program as if the key file had #load of it.
-test_config_loads :: () {
-    workspace := temporary_workspace("config_loads");
+// `files` of a workspace in jails.json add a generated file to the program without a #load.
+test_config_files :: () {
+    workspace := temporary_workspace("config_files");
 
     main_text := #string JAI
 main :: () {
@@ -888,7 +1174,7 @@ JAI
 
     main_path := write_file(workspace, "main.jai", main_text);
     generated_path := write_file(workspace, ".build/generated.jai", "generated_value: Base;\n");
-    write_file(workspace, "jails.json", "{\"loads\": {\"main.jai\": [\".build/generated.jai\"]}}\n");
+    write_file(workspace, "jails.json", "{\"programs\": [{\"path\": \"main.jai\", \"workspaces\": [{\"files\": [\"main.jai\", \".build/generated.jai\"]}]}]}\n");
 
     if !start_server(workspace, WITHOUT_COMPILER) {
         return;
@@ -896,8 +1182,8 @@ JAI
 
     open_document(server, main_path, main_text);
 
-    expect_definition("declaration of the loaded file is visible in the loader", at(main_path, "value := |generated_value"), at(generated_path, "generated_value: Base"));
-    expect_definition("loaded file sees the program", at(generated_path, "generated_value: |Base"), at(main_path, "Base :: struct"));
+    expect_definition("declaration of the added file is visible in the program", at(main_path, "value := |generated_value"), at(generated_path, "generated_value: Base"));
+    expect_definition("added file sees the program", at(generated_path, "generated_value: |Base"), at(main_path, "Base :: struct"));
     expect_no_definition("not yet generated declaration isn't found", at(main_path, "other := |generated_other"));
 
     // The metaprogram writes the file again, the editor reports the change.

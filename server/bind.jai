@@ -24,6 +24,10 @@ bind_file :: (file: *Source_File) {
 
     process_top_level(file, file.top_nodes, .EXPORT, true);
 
+    for file.top_decls {
+        file.has_main ||= it.active && it.decl.name == "main";
+    }
+
     count := file.all_nodes.count;
 
     for i: 0..count-1 {

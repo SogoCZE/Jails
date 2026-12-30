@@ -25,6 +25,7 @@ Import_Info :: struct {
     using_node: *Using;
     path: string;
     path_generation: int; // Of the workspace when the path was found, see import_paths_changed()
+    path_program: *Module;
     module: *Module;
     active: bool;
     scope: *Node; // Block of a local import (in a procedure), null at top level.
@@ -91,6 +92,7 @@ Parse_Data :: struct {
 
     runs_code: bool; // Has a #run (used for detecting metaprograms... Kinda naive but for now its good enough)
     builds_programs: bool;
+    has_main: bool;
 }
 
 Source_File :: struct {

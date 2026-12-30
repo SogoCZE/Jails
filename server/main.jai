@@ -11,7 +11,7 @@ Server :: struct {
 
     config: Config;
     config_path: string;
-    module_dirs: [..]string;
+    program_module_dirs: File_Lists;
     roots: [..]string;
     program_files: File_Lists; // Root of a program
     workspace_files: [..]string;
@@ -20,6 +20,7 @@ Server :: struct {
     build_targets_generation := -1;
     build_targets_logged: string;
     diagnostics_serial: int;
+    errors_turned_off: bool;
     diagnostics_waiting: [..]Waiting_Diagnostics;
     compiler_shadow_path: string;
     compiler_shadow_checked: bool;
@@ -216,8 +217,6 @@ handle_initialize :: (request: *Request) {
     setup_workspace();
     setup_core_modules();
 
-    load_project_files();
-
     for context.server.workspace_files {
         file := get_or_create_file(it);
         file.in_workspace = true;
@@ -268,9 +267,7 @@ handle_initialized :: (request: *Request) {
         lsp_send_request("client/registerCapability", LSP_Registration_Params.{registrations=[registration]});
     }
 
-    if context.server.config.compiler_diagnostics && context.server.config.compiler_diagnostics_on_open {
-        request_compiler_diagnostics();
-    }
+    request_compiler_diagnostics(only_reports=!diagnostics_on_open());
 
     start_config_watcher();
 }
@@ -305,6 +302,11 @@ document_from_uri :: (uri: string) -> *Source_File {
     return file;
 }
 
+diagnostics_on_open :: () -> bool {
+    config := *context.server.config;
+    return config.compiler_diagnostics && config.compiler_diagnostics_on_open;
+}
+
 handle_did_open :: (request: *Request) {
     params, ok := request_params(request, LSP_Did_Open_Params);
     if !ok {
@@ -336,9 +338,7 @@ handle_did_open :: (request: *Request) {
         mark_analysis_dirty();
     }
 
-    if context.server.config.compiler_diagnostics && context.server.config.compiler_diagnostics_on_open {
-        request_compiler_diagnostics(file.path, only_new=true);
-    }
+    request_compiler_diagnostics(file.path, only_new=true, only_reports=!diagnostics_on_open());
 }
 
 handle_did_change :: (request: *Request) {
@@ -393,8 +393,8 @@ apply_did_change :: (request: *Request) -> *Source_File, uri: string {
 handle_did_save :: (request: *Request) {
     params, ok := request_params(request, LSP_Text_Document_Params);
 
-    if ok && context.server.config.compiler_diagnostics {
-        request_compiler_diagnostics(uri_to_path(params.textDocument.uri));
+    if ok {
+        request_compiler_diagnostics(uri_to_path(params.textDocument.uri), only_reports=!context.server.config.compiler_diagnostics);
     }
 
     // Declarations in this file can affect other open files
@@ -523,6 +523,7 @@ handle_execute_command :: (request: *Request) {
 
     if command == {
         case "jails.runDiagnostics";
+            context.server.errors_turned_off = false;
             request_compiler_diagnostics();
 
         case "jails.reloadWorkspace";

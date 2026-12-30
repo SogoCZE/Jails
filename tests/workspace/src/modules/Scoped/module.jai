@@ -1,11 +1,7 @@
-// Macros that work with the scope of their caller, used by the language server tests.
-
-// Adds to the counter of the caller.
 bump :: (amount: int, caller := #scope_caller) #expand {
     caller.counter += amount;
 }
 
-// Runs the code twice, it sees the number of the pass.
 each_twice :: (body: Code) #expand {
     passes :: #scope_make(#scope_parent(body));
 

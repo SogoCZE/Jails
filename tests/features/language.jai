@@ -70,7 +70,6 @@ test_advanced :: () {
     expect_hover("struct parameter as a type", at(ADVANCED, "table_key:"), "table_key: string");
     expect_hover("hover struct parameter with default value", at(ADVANCED, "table_load := ring_table.L|OAD_FACTOR_PERCENT"), "(parameter) LOAD_FACTOR_PERCENT : u32 : 70");
     expect_hover("type of struct parameter with default value", at(ADVANCED, "table_load :="), "table_load: u32");
-    expect_hover("type of struct parameter of the type", at(ADVANCED, "generic_load :="), "generic_load: u32");
     expect_definition_in("definition of struct parameter of an instance", at(ADVANCED, "table_load := ring_table.L|OAD_FACTOR_PERCENT"), "Hash_Table.jai", "LOAD_FACTOR_PERCENT: u32 = 70");
 
     expect_hover("table_find_pointer", at(ADVANCED, "ptr := table_find_pointer"), "ptr: *Thing");

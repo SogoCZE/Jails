@@ -1,5 +1,3 @@
-// A tiny local module used by the language server tests.
-
 Square :: struct {
     side: float;
 }

@@ -104,7 +104,7 @@
                 "jails.compilerDiagnostics": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Compile the project (build root) on save and report compiler errors."
+                    "description": "Compile the project and report compiler errors. Metaprograms run also when this is off, Jails learns from them what they build."
                 },
                 "jails.autoInsertParentheses": {
                     "type": "boolean",

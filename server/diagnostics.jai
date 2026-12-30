@@ -27,8 +27,7 @@ Compiler_Job :: struct {
     thread: Thread;
     wake: Semaphore;
     lock: Mutex;
-    queue: [..]string;
-    settings: Compiler_Settings;
+    queue: [..]Compiler_Settings;
     running: string;
     restart: bool;
     quit: bool;
@@ -39,9 +38,10 @@ Compiler_Job :: struct {
 }
 
 Compiler_Run :: struct {
-    target: string;
+    target: string; // Key of the build target
     succeeded: bool;
     shadow_failed: bool;
+    only_report: bool;
     report: Build_Report;
     added_strings: [..]Added_Strings_Text; // Only of a successful run
 }
@@ -62,6 +62,7 @@ free_added_strings_texts :: (list: *[..]Added_Strings_Text) {
 
 // The thread can't see the server state so we copy what a compiler run needs.
 Compiler_Settings :: struct {
+    target: string;
     jai_executable: string;
     project_root: string;
     shadow_path: string;
@@ -70,39 +71,29 @@ Compiler_Settings :: struct {
     extra_arguments: [..]string;
     timeout_ms: int;
     position_encoding_utf8: bool;
+    only_report: bool;
 }
 
-compiler_settings_from_server :: () -> Compiler_Settings {
+compiler_settings_of :: (target: *Build_Target, only_report: bool) -> Compiler_Settings {
     server := context.server;
 
     settings: Compiler_Settings;
-    settings.jai_executable = server.jai_executable;
-    settings.project_root = server.project_root;
-    settings.shadow_path = ensure_compiler_shadow();
-    settings.intermediate_path = server.config.intermediate_path;
-    settings.extra_arguments = server.config.extra_compiler_arguments;
+    settings.target = copy_string(target.key);
+    settings.jai_executable = copy_string(server.jai_executable);
+    settings.project_root = copy_string(server.project_root);
+    settings.shadow_path = copy_string(ensure_compiler_shadow());
+    settings.module_dirs = copy_strings(module_dirs_of_target(target));
+    settings.intermediate_path = copy_string(server.config.intermediate_path);
+    settings.extra_arguments = copy_strings(server.config.extra_compiler_arguments);
     settings.timeout_ms = server.config.diagnostics_timeout_ms;
     settings.position_encoding_utf8 = server.position_encoding_utf8;
-
-    // The compiler finds the other directories by itself (next to the compiled file, set by metaprogram).
-    settings.module_dirs = project_module_dirs();
-
-    return copy_compiler_settings(settings);
-}
-
-copy_compiler_settings :: (source: Compiler_Settings) -> Compiler_Settings {
-    settings := source;
-    settings.jai_executable = copy_string(source.jai_executable);
-    settings.project_root = copy_string(source.project_root);
-    settings.shadow_path = copy_string(source.shadow_path);
-    settings.intermediate_path = copy_string(source.intermediate_path);
-    settings.module_dirs = copy_strings(source.module_dirs);
-    settings.extra_arguments = copy_strings(source.extra_arguments);
+    settings.only_report = only_report;
 
     return settings;
 }
 
 free_compiler_settings :: (settings: *Compiler_Settings) {
+    free(settings.target);
     free(settings.jai_executable);
     free(settings.project_root);
     free(settings.shadow_path);
@@ -197,7 +188,7 @@ forget_compiler_diagnostics :: () {
 
     for files, path: diagnostic_store.compiler {
         target := find_build_target(path);
-        if !target || !target.active {
+        if !target || !target.active || context.server.errors_turned_off {
             array_add(*forgotten, path);
         }
     }
@@ -292,29 +283,27 @@ to_lsp_range :: (range: Client_Range) -> LSP_Range {
 
 COMPILER_RUN_FINISHED :: "jails/compilerRunFinished";
 
-enqueue_compiler_runs :: (targets: []*Build_Target) {
+enqueue_compiler_runs :: (targets: []*Build_Target, only_report: bool) {
     if targets.count == 0 {
         return;
     }
 
-    settings := compiler_settings_from_server();
-
     lock(*compiler_job.lock);
-    free_compiler_settings(*compiler_job.settings);
-    compiler_job.settings = settings;
 
     for < target: targets {
         target.requested_serial = context.server.diagnostics_serial;
 
-        found, index := array_find(compiler_job.queue, target.path);
-        if found {
-            free(compiler_job.queue[index]);
-            array_ordered_remove_by_index(*compiler_job.queue, index);
+        for * compiler_job.queue {
+            if it.target == target.key {
+                free_compiler_settings(it);
+                array_ordered_remove_by_index(*compiler_job.queue, it_index);
+                break;
+            }
         }
 
-        array_insert_at(*compiler_job.queue, copy_string(target.path), 0);
+        array_insert_at(*compiler_job.queue, compiler_settings_of(target, only_report), 0);
 
-        if compiler_job.running == target.path {
+        if compiler_job.running == target.key {
             compiler_job.restart = true;
 
             if compiler_job.process {
@@ -350,17 +339,15 @@ compiler_thread_proc :: (thread: *Thread) -> s64 {
         wait_for(*compiler_job.wake);
 
         while true {
-            target: string;
             settings: Compiler_Settings;
 
             lock(*compiler_job.lock);
             quit := compiler_job.quit;
 
             if !quit && compiler_job.queue.count > 0 {
-                target = compiler_job.queue[0];
+                settings = compiler_job.queue[0];
                 array_ordered_remove_by_index(*compiler_job.queue, 0);
-                settings = copy_compiler_settings(compiler_job.settings);
-                compiler_job.running = target;
+                compiler_job.running = settings.target;
                 compiler_job.restart = false;
             }
 
@@ -370,17 +357,16 @@ compiler_thread_proc :: (thread: *Thread) -> s64 {
                 return 0;
             }
 
-            if target.count == 0 {
+            if settings.target.count == 0 {
                 break;
             }
 
-            run_compiler_diagnostics(*settings, target);
+            run_compiler_diagnostics(*settings);
 
             lock(*compiler_job.lock);
             compiler_job.running = "";
             unlock(*compiler_job.lock);
 
-            free(target);
             free_compiler_settings(*settings);
             reset_temporary_storage();
         }
@@ -419,6 +405,12 @@ before_intercept :: (base: *Metaprogram_Plugin, flags: *Intercept_Flags) {
 
     options := get_build_options(plugin.workspace);
     options.output_type = .NO_OUTPUT;
+
+    // The compiler drops the first "-" after a plugin so Jails sends two of them.
+    arguments := options.compile_time_command_line;
+    if arguments.count > 0 && arguments[0] == "-" {
+        options.compile_time_command_line = array_view(arguments, 1);
+    }
 
     if plugin.intermediate_path.count > 0 {
         options.intermediate_path = plugin.intermediate_path;
@@ -528,9 +520,12 @@ post_compiler_run :: (run: Compiler_Run) {
     rpc_post_notification(COMPILER_RUN_FINISHED);
 }
 
-run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
+run_compiler_diagnostics :: (settings: *Compiler_Settings) {
+    target := settings.target;
+
     run: Compiler_Run;
     run.target = copy_string(target);
+    run.only_report = settings.only_report;
 
     if !ensure_metaprogram() {
         log_error("Diagnostics: failed to create the metaprogram plugin.");
@@ -541,8 +536,10 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
     command: [..]string;
     command.allocator = temp;
 
+    path, arguments := split_build_target_key(target);
+
     array_add(*command, settings.jai_executable);
-    array_add(*command, target);
+    array_add(*command, path);
     array_add(*command, "-quiet");
     array_add(*command, "-no_color");
 
@@ -573,6 +570,12 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
     if settings.intermediate_path.count > 0 {
         array_add(*command, settings.intermediate_path);
     }
+
+    if arguments.count > 0 {
+        array_add(*command, "-", "-");
+        array_add(*command, ..arguments);
+    }
+
     array_add(*command, "---");
     array_add(*command, "import_dir");
     array_add(*command, compiler_job.metaprogram_dir);
@@ -582,7 +585,7 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
     wall_start := current_time_consensus();
 
     token := create_progress();
-    send_progress(token, "begin", "Jai", tprint("compiling %", path_filename(target)));
+    send_progress(token, "begin", "Jai", tprint("compiling %", path_filename(path)));
 
     reset_compiler_diagnostics(target);
 
@@ -604,12 +607,6 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
         return;
     }
 
-    if timeout {
-        log_error("Diagnostics: the compiler did not finish % within % ms.", target, settings.timeout_ms);
-        post_compiler_run(run);
-        return;
-    }
-
     if result.type == .FAILED_TO_LAUNCH {
         log_error("Diagnostics: failed to launch the compiler %.", settings.jai_executable);
         post_compiler_run(run);
@@ -620,11 +617,15 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
     diagnostics := parse_compiler_output(combined, settings);
     log("Compiler finished % in % ms with exit code %, % diagnostics.", target, elapsed, result.exit_code, diagnostics.count);
 
-    if result.exit_code != 0 && diagnostics.count == 0 {
-        log_error("Diagnostics: compilation failed without a recognizable error:\n%", combined);
-    }
+    run.succeeded = !timeout && result.type == .EXITED && result.exit_code == 0;
 
-    run.succeeded = result.type == .EXITED && result.exit_code == 0;
+    if timeout {
+        log_error("Diagnostics: the compiler did not finish % within % ms.", target, settings.timeout_ms);
+        add_target_error(*diagnostics, path, tprint("The compiler did not finish within % ms.", settings.timeout_ms));
+    } else if !run.succeeded && !has_error(diagnostics) {
+        log_error("Diagnostics: compilation failed without a recognizable error:\n%", combined);
+        add_target_error(*diagnostics, path, error_without_location(combined));
+    }
 
     shadow_path := normalize_compiler_path(settings.shadow_path, settings.project_root);
 
@@ -639,7 +640,19 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
     }
 
     if run.shadow_failed {
-        log_error("Diagnostics: the shadow of the Compiler module failed to compile:\n%", combined);
+        log_error("Diagnostics: the shadow of the Compiler module failed to compile.");
+    } else {
+        run.report = parse_build_report(combined, settings.project_root, shadow_path);
+    }
+
+    if run.succeeded {
+        run.added_strings = collect_added_strings(settings, path, wall_start);
+    }
+
+    if run.shadow_failed || run.only_report {
+        if !run.succeeded {
+            log("Metaprogram % failed:\n%", path, combined);
+        }
 
         for * diagnostics {
             free_diagnostic(*it.diagnostic);
@@ -647,12 +660,6 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
 
         post_compiler_run(run);
         return;
-    }
-
-    run.report = parse_build_report(combined, settings.project_root, shadow_path);
-
-    if run.succeeded {
-        run.added_strings = collect_added_strings(settings, target, wall_start);
     }
 
     new_table: Table(string, [..]Stored_Diagnostic);
@@ -691,6 +698,36 @@ run_compiler_diagnostics :: (settings: *Compiler_Settings, target: string) {
 Parsed_Diagnostic :: struct {
     path: string;
     diagnostic: Stored_Diagnostic;
+}
+
+has_error :: (diagnostics: []Parsed_Diagnostic) -> bool {
+    for diagnostics {
+        if it.diagnostic.severity == .ERROR {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// @TODO: This is probably kinda weird??
+error_without_location :: (output: string) -> string {
+    ERROR :: "Error: ";
+
+    for split(output, "\n",, temp) {
+        if begins_with(it, ERROR) {
+            return trim(slice(it, ERROR.count, it.count - ERROR.count));
+        }
+    }
+
+    return "Compilation failed without a recognizable error, its output is in the log of Jails.";
+}
+
+add_target_error :: (diagnostics: *[..]Parsed_Diagnostic, path: string, message: string) {
+    parsed := array_add(diagnostics);
+    parsed.path = path;
+    parsed.diagnostic.severity = .ERROR;
+    parsed.diagnostic.message = copy_string(message);
 }
 
 Text_Lines :: struct {
@@ -795,7 +832,8 @@ parse_location_line_ok :: (line: string, project_root: string) -> bool {
 }
 
 parse_location_line :: (line: string, project_root: string) -> path: string, line: int, column: int, kind: string, message: string, ok: bool {
-    KINDS :: string.[": Error: ", ": Warning: ", ": Info: "];
+    ASSERTION :: ": Assertion failed";
+    KINDS :: string.[": Error: ", ": Warning: ", ": Info: ", ASSERTION];
 
     for marker: KINDS {
         index := find_index_from_left(line, marker);
@@ -828,6 +866,11 @@ parse_location_line :: (line: string, project_root: string) -> path: string, lin
 
         kind := trim(marker, ": ");
         path = normalize_compiler_path(path, project_root);
+
+        if marker == ASSERTION {
+            kind = "Error";
+            message = slice(line, index + 2, line.count - index - 2);
+        }
 
         return path, line_number, column, kind, trim(message), true;
     }

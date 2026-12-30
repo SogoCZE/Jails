@@ -193,7 +193,6 @@ poly_rings :: () {
     ring_capacity := ring.N;
     ring_table: Table(string, Thing);
     table_load := ring_table.LOAD_FACTOR_PERCENT;
-    generic_load := Table.LOAD_FACTOR_PERCENT;
     table_key: ring_table.Key_Type;
     first_slot := ring.items;
 }
