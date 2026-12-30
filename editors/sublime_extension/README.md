@@ -14,7 +14,7 @@ ln -s "$PWD/editors/sublime_extension" "$HOME/.config/sublime-text/Packages/Jai"
 
 ```bat
 :: Windows
-mklink /D "%APPDATA%\Sublime Text\Packages\Jai" "%CD%\editors\sublime_extension"
+mklink /J "%APPDATA%\Sublime Text\Packages\Jai" "%CD%\editors\sublime_extension"
 ```
 
 ## Language server

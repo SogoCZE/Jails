@@ -157,17 +157,19 @@ jai build.jai - -vscode        # builds and opens VS Code with vscode_extension 
 Any other LSP client works too: start `jails` over stdio for `.jai` files.
 
 ### Config file
-You can create a config file `jails.json` inside your project root. All keys are optional. They can also be passed as
-LSP `initializationOptions` or through `workspace/didChangeConfiguration`.
+You can create a config file `jails.json` inside your project root. Comments and trailing commas are allowed. The keys can
+also be passed as LSP `initializationOptions` or through `workspace/didChangeConfiguration`.
 Creating, changing or deleting `jails.json` takes effect immediately; no restart is needed.
+
+These are the defaults. All keys are optional, so write only the ones you want to change:
 
 ```json
 {
-    "programs": [{"path": "build.jai", "arguments": ["-debug"]}],
+    "programs": [],
     "detect_programs": true,
-    "exclude": ["examples", "third_party/**/tests"],
-    "intermediate_path": ".build",
-    "jai_path": "/path/to/jai",
+    "exclude": [],
+    "intermediate_path": "",
+    "jai_path": "",
 
     "compiler_diagnostics": true,
     "compiler_diagnostics_on_open": true,
@@ -178,10 +180,10 @@ Creating, changing or deleting `jails.json` takes effect immediately; no restart
     "auto_insert_parentheses": true,
     "auto_insert_assignment": true,
 
-    "workspace_symbol_scope": "workspace",
+    "workspace_symbol_scope": "all",
 
-    "target_os": "WINDOWS",
-    "target_cpu": "X64",
+    "target_os": "",
+    "target_cpu": "",
 
     "hover": true,
     "hover_inserted_code": true,
@@ -212,7 +214,7 @@ Creating, changing or deleting `jails.json` takes effect immediately; no restart
 - `programs` - what to compile, like you would with `jai <path> - <arguments>` (see
   [Choosing what is compiled](#choosing-what-is-compiled)).
 - `detect_programs` - set it to `false` to compile only `programs` (on by default).
-- `exclude` - paths that are not part of the project (examples, vendored code, generated files): they are not
+- `exclude` - paths that are not part of the project, like `["examples", "third_party/**/tests"]`: they are not
   searched for programs, they are not compiled and their symbols are not in the workspace symbols. The syntax is a subset of `.gitignore`.
 - `compiler_arguments` - passed to every run of the compiler. Use `import_dirs` instead of `-import_dir` here, only the
   compiler would know about it.
@@ -225,7 +227,7 @@ Creating, changing or deleting `jails.json` takes effect immediately; no restart
 - `auto_insert_parentheses` - whether to insert parentheses after procedure autocompletion.
 - `auto_insert_assignment` - whether to insert ` = ` after autocompletion of a struct literal field or a named argument.
 - `workspace_symbol_scope` - `"workspace"` searches symbols only in the files of the project, `"all"` also searches in the modules it imports (like the ones shipped with the compiler). Members are found with the name of their struct or enum in front (`Person.name`).
-- `target_os` / `target_cpu` - used to evaluate `#if OS == ...` (defaults to the host).
+- `target_os` / `target_cpu` - used to evaluate `#if OS == ...`, like `"WINDOWS"` / `"X64"` (defaults to the host).
 
 #### Features
 Every feature can be turned off by setting its key to `false` (all are on by default). The change takes effect

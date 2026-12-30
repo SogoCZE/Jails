@@ -167,14 +167,13 @@ Config_Json :: struct {
     type_hierarchy: *bool; @json_alias(typeHierarchy)
 }
 
-apply_config_json :: (json_text: string) -> bool {
-    ok, json := json_parse(json_text, Config_Json,, temp);
-    if !ok {
-        return false;
+apply_config_json :: (json_text: string) -> ok: bool, error: yyjson_read_err {
+    ok, json, error := json_parse(json_text, Config_Json, JSON_READ_FLAGS_RELAXED,, temp);
+    if ok {
+        apply_config_values(json);
     }
 
-    apply_config_values(json);
-    return true;
+    return ok, error;
 }
 
 apply_config_json :: (value: Raw_JSON_Value) -> bool {
@@ -498,15 +497,26 @@ load_config_file :: () {
     free(context.server.config_file_text);
     context.server.config_file_text = content;
 
-    if !apply_config_json(content) {
+    applied, error := apply_config_json(content);
+    if !applied {
         log_error("Failed to parse config file %.", path);
-        show_message(.ERROR, "Jails: invalid jails.json.");
+        show_config_error(content, error);
         return;
     }
 
     free(context.server.config_path);
     context.server.config_path = copy_string(path);
     log("Loaded config file %", path);
+}
+
+show_config_error :: (content: string, error: yyjson_read_err) {
+    line, column, character: u64;
+
+    if error.msg && yyjson_locate_pos(content.data, cast(u64) content.count, error.pos, *line, *column, *character) {
+        show_message(.ERROR, "Jails: invalid %:%:%: %.", CONFIG_FILE_NAME, line, column, to_string(error.msg));
+    } else {
+        show_message(.ERROR, "Jails: invalid %, see the log.", CONFIG_FILE_NAME);
+    }
 }
 
 config_file_changed :: () -> bool {
