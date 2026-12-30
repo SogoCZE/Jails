@@ -3,7 +3,7 @@
     "displayName": "Jai Language",
     "description": "Language support for the Jai programming language",
     "icon": "images/icon.png",
-    "version": "0.3.41",
+    "version": "0.3.50",
     "publisher": "ApparentlyStudio",
     "author": "Patrik Smělý (SogoCZE)",
     "main": "./out/extension.js",
