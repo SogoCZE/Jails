@@ -309,6 +309,12 @@ test_symbols :: () {
     result = workspace_symbols("array_add");
     array_add_symbol := item_labeled(json_array(result), "array_add", "name");
     check("workspace symbols with modules", json_string(json_get(array_add_symbol, "containerName")) == "Basic", result);
+    names = symbol_names("basic.array_add");
+    check("workspace symbols of a module", names.count > 0 && names[0] == "Basic.array_add", names);
+
+    names = symbol_names("Basic.");
+    check("workspace symbols of a module have no members", has(names, "Basic.String_Builder") && !has(names, "Basic.String_Builder.flags"), names);
+
     names = symbol_names("World.grav");
     check("workspace symbols with modules keep the workspace", has(names, "World.gravity"), names);
 

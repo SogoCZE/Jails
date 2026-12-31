@@ -247,8 +247,10 @@ handle_workspace_symbol :: (request: *Request) {
             continue;
         }
 
+        container := ifx in_queried_module(file, params.query) then file.module.name else "";
+
         for * file.top_decls {
-            add_symbol_matches(*matches, file, it.decl, "", params.query);
+            add_symbol_matches(*matches, file, it.decl, container, params.query);
         }
     }
 
@@ -303,6 +305,15 @@ in_symbol_scope :: (file: *Source_File) -> bool {
     return file.in_workspace;
 }
 
+in_queried_module :: (file: *Source_File, query: string) -> bool {
+    module := file.module;
+    if !module || module.kind != .MODULE || query.count <= module.name.count {
+        return false;
+    }
+
+    return query[module.name.count] == #char "." && begins_with_nocase(query, module.name);
+}
+
 add_symbol_matches :: (matches: *[..]Symbol_Match, file: *Source_File, decl: *Declaration, container: string, query: string) {
     if decl.name.count == 0 {
         return;
@@ -334,7 +345,7 @@ add_symbol_matches :: (matches: *[..]Symbol_Match, file: *Source_File, decl: *De
     }
 
     scope := type_body_scope(decl.expression);
-    if !scope {
+    if !scope || equal_nocase(query, tprint("%.", container)) {
         return;
     }
 
